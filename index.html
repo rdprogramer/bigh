@@ -2,42 +2,92 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Unisonic Hockey Game</title>
+  <!-- Version 1.1 — see CHANGELOG.md. Previous versions live in /versions. -->
   <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: #111;
+      color: white;
+      font-family: Arial, sans-serif;
+      overflow: hidden;
+    }
+    #wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      gap: 10px;
+    }
     canvas {
       background: black;
       display: block;
-      margin: 0 auto;
+      /* Scale to fit the window while keeping the 4:3 picture */
+      max-width: 100vw;
+      max-height: calc(100vh - 60px);
+      aspect-ratio: 4 / 3;
+      outline: none;
     }
+    #controls button {
+      background: black;
+      color: white;
+      border: 2px solid white;
+      font: bold 16px Arial, sans-serif;
+      padding: 6px 18px;
+      cursor: pointer;
+      letter-spacing: 2px;
+    }
+    #controls button:hover { background: #333; }
+    #controls button:disabled { opacity: 0.35; cursor: default; }
   </style>
 </head>
 <body>
-  <canvas id="gameCanvas" width="1200" height="900"></canvas>
+  <div id="wrap">
+    <canvas id="gameCanvas" width="1200" height="900" tabindex="0"></canvas>
+    <div id="controls">
+      <button id="pauseBtn" disabled>PAUSE (P)</button>
+    </div>
+  </div>
   <script>
     const canvas = document.getElementById("gameCanvas");
     const ctx = canvas.getContext("2d");
+    const pauseBtn = document.getElementById("pauseBtn");
+
+    // ---- Tuning ---------------------------------------------------------
+    const TICK_RATE = 60;                 // simulation steps per second
+    const TICK_MS = 1000 / TICK_RATE;
+    const SERVE_DELAY_TICKS = 2 * TICK_RATE;  // 2 seconds between goal and serve
+    const WIN_SCORE = 9, WIN_BY = 2;
 
     const paddleWidth = 16, paddleHeight = 100, puckSize = 14;
-    let leftPaddleY = 270;
-    let rightPaddleY = 270;
-    let leftPaddleVel = 0;
-    let rightPaddleVel = 0;
-    const leftPaddleSpeed = 11.5;
-    const rightPaddleSpeed = 18.4;
+    const leftPaddleSpeed = 12;           // was 11.5 (left) vs 18.4 (right) in v1.0
+    const rightPaddleSpeed = 12;
 
-    let puckX = 395, puckY = 295;
-    let puckSpeedX = 8.4, puckSpeedY = 4.725;
+    // Paddle x positions: each player has a goalie and a forward
+    const leftGoalieX = 20, leftForwardX = 750;
+    const rightGoalieX = 1170, rightForwardX = 450;
 
-    let leftScore = 0, rightScore = 0;
-    let gameState = 'menu';
-
+    const WALL = 10;                      // thickness of the rink border
     const goalTop = (canvas.height / 2) - 157.5;
     const goalBottom = (canvas.height / 2) + 157.5;
 
+    // ---- State ----------------------------------------------------------
+    let leftPaddleY, rightPaddleY, puckX, puckY, puckSpeedX, puckSpeedY;
+    let prev = {};                        // positions at the previous tick, for smooth drawing
+    let leftScore = 0, rightScore = 0;
+    let gameState = 'menu';               // menu | playing | serving | paused | gameover | quit
+    let pausedFrom = null;                // state to return to when unpausing
+    let serveTicks = 0, serveFromRight = false;
+
     const heldKeys = new Set();
 
+    // ---- Sound ----------------------------------------------------------
     const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
     function playBeep(frequency = 440, duration = 100) {
+      if (audioCtx.state !== 'running') return;
       const oscillator = audioCtx.createOscillator();
       const gainNode = audioCtx.createGain();
       oscillator.type = 'square';
@@ -48,10 +98,171 @@
       oscillator.start();
       oscillator.stop(audioCtx.currentTime + duration / 1000);
     }
+    // Browsers start audio suspended until the user interacts with the page.
+    function unlockAudio() {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
 
+    // ---- Game flow ------------------------------------------------------
+    function resetPositions() {
+      leftPaddleY = 270;
+      rightPaddleY = 270;
+      puckX = 395; puckY = 295;
+      puckSpeedX = 8.4; puckSpeedY = 4.725;
+      savePrev();
+    }
+
+    function newGame() {
+      leftScore = 0;
+      rightScore = 0;
+      resetPositions();
+      gameState = 'playing';
+      pauseBtn.disabled = false;
+    }
+
+    function servePuck(fromRight) {
+      const serveDirection = fromRight ? -1 : 1;
+      puckX = fromRight ? canvas.width - 40 : 30 + Math.random() * 20;
+      puckY = goalTop + 20 + Math.random() * (goalBottom - goalTop - 40);
+      puckSpeedX = serveDirection * 9;
+      puckSpeedY = (Math.random() - 0.5) * 6;
+      prev.puckX = puckX; prev.puckY = puckY;   // don't smear the puck across the rink
+    }
+
+    function goalScored(byLeft) {
+      if (byLeft) leftScore++; else rightScore++;
+      playBeep(900);
+      puckSpeedX = 0;
+      puckSpeedY = 0;
+      gameState = 'serving';
+      serveTicks = SERVE_DELAY_TICKS;
+      serveFromRight = !byLeft;            // the player who was scored on serves
+    }
+
+    function checkWin() {
+      return (leftScore >= WIN_SCORE || rightScore >= WIN_SCORE) &&
+             Math.abs(leftScore - rightScore) >= WIN_BY;
+    }
+
+    function togglePause() {
+      if (gameState === 'playing' || gameState === 'serving') {
+        pausedFrom = gameState;
+        gameState = 'paused';
+      } else if (gameState === 'paused') {
+        gameState = pausedFrom;
+        pausedFrom = null;
+        savePrev();
+      } else {
+        return;
+      }
+      pauseBtn.textContent = gameState === 'paused' ? 'RESUME (P)' : 'PAUSE (P)';
+      canvas.focus();
+    }
+
+    // ---- Simulation (runs at a fixed 60 steps per second) ----------------
+    function savePrev() {
+      prev = { leftPaddleY, rightPaddleY, puckX, puckY };
+    }
+
+    function updatePaddles() {
+      let l = 0, r = 0;
+      if (heldKeys.has('w')) l -= 1;
+      if (heldKeys.has('s')) l += 1;
+      if (heldKeys.has('arrowup')) r -= 1;
+      if (heldKeys.has('arrowdown')) r += 1;
+      leftPaddleY += l * leftPaddleSpeed;
+      rightPaddleY += r * rightPaddleSpeed;
+      leftPaddleY = Math.max(0, Math.min(canvas.height - paddleHeight, leftPaddleY));
+      rightPaddleY = Math.max(0, Math.min(canvas.height - paddleHeight, rightPaddleY));
+    }
+
+    function hits(paddleX, paddleY) {
+      return puckX <= paddleX + paddleWidth &&
+             puckX + puckSize >= paddleX &&
+             puckY + puckSize >= paddleY &&
+             puckY <= paddleY + paddleHeight;
+    }
+
+    function deflect(paddleY) {
+      const hitPos = (puckY + puckSize / 2 - (paddleY + paddleHeight / 2)) / (paddleHeight / 2);
+      puckSpeedY = hitPos * 5;
+    }
+
+    function update() {
+      savePrev();
+      updatePaddles();
+
+      if (gameState === 'serving') {
+        if (--serveTicks <= 0) {
+          if (checkWin()) {
+            gameState = 'gameover';
+            pauseBtn.disabled = true;
+            return;
+          }
+          gameState = 'playing';
+          servePuck(serveFromRight);
+        }
+        return;
+      }
+
+      puckX += puckSpeedX;
+      puckY += puckSpeedY;
+
+      // Forwards: deflect the puck toward the opponent's goal
+      if (hits(leftForwardX, leftPaddleY)) {
+        if (puckSpeedX < 0) puckSpeedX = Math.abs(puckSpeedX);
+        deflect(leftPaddleY);
+        playBeep(600);
+      }
+      if (hits(rightForwardX, rightPaddleY)) {
+        if (puckSpeedX > 0) puckSpeedX = -Math.abs(puckSpeedX);
+        deflect(rightPaddleY);
+        playBeep(600);
+      }
+
+      // Goalies: send the puck straight back
+      if (hits(leftGoalieX, leftPaddleY) && puckSpeedX < 0) {
+        puckSpeedX = Math.abs(puckSpeedX);
+        playBeep(600);
+      }
+      if (hits(rightGoalieX, rightPaddleY) && puckSpeedX > 0) {
+        puckSpeedX = -Math.abs(puckSpeedX);
+        playBeep(600);
+      }
+
+      const inGoalMouth = puckY >= goalTop && puckY + puckSize <= goalBottom;
+
+      // Goals
+      if (puckX <= WALL && inGoalMouth) { goalScored(false); return; }
+      if (puckX + puckSize >= canvas.width - WALL && inGoalMouth) { goalScored(true); return; }
+
+      // End boards: push the puck back inside so it can't get stuck in the wall
+      if (puckX <= WALL) {
+        puckX = WALL;
+        puckSpeedX = Math.abs(puckSpeedX);
+        playBeep(300);
+      } else if (puckX + puckSize >= canvas.width - WALL) {
+        puckX = canvas.width - WALL - puckSize;
+        puckSpeedX = -Math.abs(puckSpeedX);
+        playBeep(300);
+      }
+
+      // Top and bottom boards
+      if (puckY <= WALL) {
+        puckY = WALL;
+        puckSpeedY = Math.abs(puckSpeedY);
+        playBeep(500);
+      } else if (puckY + puckSize >= canvas.height - WALL) {
+        puckY = canvas.height - WALL - puckSize;
+        puckSpeedY = -Math.abs(puckSpeedY);
+        playBeep(500);
+      }
+    }
+
+    // ---- Drawing ----------------------------------------------------------
     function drawRect(x, y, w, h) {
       ctx.fillStyle = "white";
-      ctx.fillRect(x, y, w, h);
+      ctx.fillRect(Math.round(x), Math.round(y), w, h);
     }
 
     function drawScore() {
@@ -84,212 +295,132 @@
       ctx.setLineDash([]);
     }
 
-    function drawGoals() {
-      ctx.fillStyle = "black";
-      ctx.fillRect(0, goalTop, 10, goalBottom - goalTop);
-      ctx.fillRect(canvas.width - 10, goalTop, 10, goalBottom - goalTop);
-    }
-
-    function drawMenu(text) {
+    function drawMenu(lines) {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      ctx.font = "40px Arial";
       ctx.fillStyle = "white";
       ctx.textAlign = "center";
-      ctx.fillText(text, canvas.width / 2, canvas.height / 2);
+      ctx.font = "40px Arial";
+      lines.forEach((line, i) => ctx.fillText(line, canvas.width / 2, canvas.height / 2 - 60 + i * 50));
       ctx.font = "20px Arial";
-      ctx.fillText("(Click anywhere to enable controls)", canvas.width / 2, canvas.height / 2 + 30);
-      ctx.fillText("Controls:", canvas.width / 2, canvas.height / 2 + 60);
-      ctx.fillText("W/S = Left Player Up/Down", canvas.width / 2, canvas.height / 2 + 90);
-      ctx.fillText("Arrow Up/Down = Right Player Up/Down", canvas.width / 2, canvas.height / 2 + 120);
-      ctx.fillText("G = Start | R = Replay | Q = Quit", canvas.width / 2, canvas.height / 2 + 150);
+      const help = [
+        "Controls:",
+        "W/S = Left Player Up/Down",
+        "Arrow Up/Down = Right Player Up/Down",
+        "G = Start | P or Esc = Pause | R = Replay | Q = Quit",
+      ];
+      const top = canvas.height / 2 - 60 + lines.length * 50 + 10;
+      help.forEach((line, i) => ctx.fillText(line, canvas.width / 2, top + i * 30));
     }
 
-    function draw() {
+    // alpha: how far we are between the previous tick and the current one (0..1)
+    function draw(alpha) {
+      const lerp = (a, b) => a + (b - a) * alpha;
+      const lY = lerp(prev.leftPaddleY, leftPaddleY);
+      const rY = lerp(prev.rightPaddleY, rightPaddleY);
+
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       drawScore();
       drawBordersAndGoals();
-      drawGoals();
 
       for (let y = 0; y < canvas.height; y += 20) {
         drawRect(canvas.width / 2 - 2, y, 4, 10);
       }
 
-      drawRect(20, leftPaddleY, paddleWidth, paddleHeight);
-      drawRect(750, leftPaddleY, paddleWidth, paddleHeight); // Left Offensive
-      drawRect(1170, rightPaddleY, paddleWidth, paddleHeight);
-      drawRect(450, rightPaddleY, paddleWidth, paddleHeight); // Right Offensive
+      drawRect(leftGoalieX, lY, paddleWidth, paddleHeight);
+      drawRect(leftForwardX, lY, paddleWidth, paddleHeight);
+      drawRect(rightGoalieX, rY, paddleWidth, paddleHeight);
+      drawRect(rightForwardX, rY, paddleWidth, paddleHeight);
 
-      if (gameState !== 'serving') drawRect(puckX, puckY, puckSize, puckSize);
-    }
+      const showPuck = gameState === 'playing' || (gameState === 'paused' && pausedFrom === 'playing');
+      if (showPuck) drawRect(lerp(prev.puckX, puckX), lerp(prev.puckY, puckY), puckSize, puckSize);
 
-    function updatePaddles() {
-      leftPaddleY += leftPaddleVel;
-      rightPaddleY += rightPaddleVel;
-
-      leftPaddleY = Math.max(0, Math.min(canvas.height - paddleHeight, leftPaddleY));
-      rightPaddleY = Math.max(0, Math.min(canvas.height - paddleHeight, rightPaddleY));
-    }
-
-    let serveTimeout = null;
-
-    function servePuck(fromRight) {
-      const serveDirection = fromRight ? -1 : 1;
-      puckX = fromRight ? canvas.width - 40 : 30 + Math.random() * 20;
-      puckY = goalTop + 20 + Math.random() * (goalBottom - goalTop - 40);
-      let angle = (Math.random() - 0.5) * 6;
-      puckSpeedX = serveDirection * 9;
-      puckSpeedY = angle;
-    }
-
-    function update() {
-      updatePaddles();
-
-      puckX += puckSpeedX;
-      puckY += puckSpeedY;
-
-      if (gameState !== 'serving') {
-        const offensiveLeftPaddleX = 750;
-        const offensiveRightPaddleX = 450;
-
-        if (
-          puckX <= offensiveLeftPaddleX + paddleWidth &&
-          puckX + puckSize >= offensiveLeftPaddleX &&
-          puckY + puckSize >= leftPaddleY &&
-          puckY <= leftPaddleY + paddleHeight
-        ) {
-          let hitPos = (puckY + puckSize / 2 - (leftPaddleY + paddleHeight / 2)) / (paddleHeight / 2);
-          if (puckSpeedX < 0) puckSpeedX = Math.abs(puckSpeedX);
-          puckSpeedY = hitPos * 5;
-          playBeep(600);
-        }
-
-        if (
-          puckX + puckSize >= offensiveRightPaddleX &&
-          puckX <= offensiveRightPaddleX + paddleWidth &&
-          puckY + puckSize >= rightPaddleY &&
-          puckY <= rightPaddleY + paddleHeight
-        ) {
-          let hitPos = (puckY + puckSize / 2 - (rightPaddleY + paddleHeight / 2)) / (paddleHeight / 2);
-          if (puckSpeedX > 0) puckSpeedX = -Math.abs(puckSpeedX);
-          puckSpeedY = hitPos * 5;
-          playBeep(600);
-        }
-
-        const leftPaddleX = 20;
-        const rightPaddleX = 1170;
-
-        if (
-          puckX <= leftPaddleX + paddleWidth &&
-          puckX + puckSize >= leftPaddleX &&
-          puckY + puckSize >= leftPaddleY &&
-          puckY <= leftPaddleY + paddleHeight
-        ) {
-          puckSpeedX = Math.abs(puckSpeedX);
-          playBeep(600);
-        }
-
-        if (
-          puckX + puckSize >= rightPaddleX &&
-          puckX <= rightPaddleX + paddleWidth &&
-          puckY + puckSize >= rightPaddleY &&
-          puckY <= rightPaddleY + paddleHeight
-        ) {
-          puckSpeedX = -Math.abs(puckSpeedX);
-          playBeep(600);
-        }
-
-        if (puckX <= 10 && puckY >= goalTop && puckY + puckSize <= goalBottom) {
-          rightScore++;
-          playBeep(900);
-          gameState = 'serving';
-          clearTimeout(serveTimeout);
-          puckSpeedX = 0;
-          puckSpeedY = 0;
-          serveTimeout = setTimeout(() => {
-            if ((leftScore >= 9 || rightScore >= 9) && Math.abs(leftScore - rightScore) >= 2) {
-              gameState = 'gameover';
-              return;
-            }
-            gameState = 'playing';
-            servePuck(true);
-          }, 2000);
-        } else if (puckX + puckSize >= canvas.width - 10 && puckY >= goalTop && puckY + puckSize <= goalBottom) {
-          leftScore++;
-          playBeep(900);
-          gameState = 'serving';
-          clearTimeout(serveTimeout);
-          puckSpeedX = 0;
-          puckSpeedY = 0;
-          serveTimeout = setTimeout(() => {
-            gameState = 'playing';
-            servePuck(false);
-          }, 2000);
-        }
-      }
-
-      if ((puckX <= 10 && (puckY < goalTop || puckY + puckSize > goalBottom)) ||
-          (puckX + puckSize >= canvas.width - 10 && (puckY < goalTop || puckY + puckSize > goalBottom))) {
-        puckSpeedX *= -1;
-        playBeep(300);
-      }
-
-      if (puckY <= 10 || puckY + puckSize >= canvas.height - 10) {
-        puckSpeedY *= -1;
-        playBeep(500);
+      if (gameState === 'paused') {
+        ctx.fillStyle = "rgba(0, 0, 0, 0.6)";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = "white";
+        ctx.textAlign = "center";
+        ctx.font = "80px Arial";
+        ctx.fillText("PAUSED", canvas.width / 2, canvas.height / 2);
+        ctx.font = "24px Arial";
+        ctx.fillText("Press P or Esc to resume", canvas.width / 2, canvas.height / 2 + 50);
       }
     }
 
-    function gameLoop() {
+    // ---- Main loop: fixed-step simulation, drawn on every display frame ----
+    let lastTime = performance.now();
+    let accumulator = 0;
+
+    function frame(now) {
+      // Clamp long gaps (tab switch, debugger) so the game doesn't fast-forward
+      accumulator += Math.min(now - lastTime, 250);
+      lastTime = now;
+
       if (gameState === 'menu') {
-        drawMenu('Press "G" to Start');
-        return;
+        drawMenu(['Press "G" to Start', '(Click the game first if keys do nothing)']);
+        accumulator = 0;
       } else if (gameState === 'gameover') {
-        drawMenu(`Game Over! ${leftScore > rightScore ? 'Left' : 'Right'} Wins! Press "R" to Replay or "Q" to Quit`);
-        return;
+        drawMenu([`Game Over! ${leftScore > rightScore ? 'Left' : 'Right'} Wins! ${leftScore}-${rightScore}`,
+                  'Press "R" to Replay or "Q" to Quit']);
+        accumulator = 0;
+      } else if (gameState === 'quit') {
+        drawMenu(['Thanks for playing!', 'Press "G" to play again']);
+        accumulator = 0;
+      } else if (gameState === 'paused') {
+        draw(1);
+        accumulator = 0;
+      } else {
+        while (accumulator >= TICK_MS && gameState !== 'paused') {
+          update();
+          accumulator -= TICK_MS;
+        }
+        if (gameState === 'gameover') return requestAnimationFrame(frame);
+        draw(accumulator / TICK_MS);
       }
-
-      update();
-      draw();
+      requestAnimationFrame(frame);
     }
 
-    setInterval(gameLoop, 1000 / 60);
+    resetPositions();
+    requestAnimationFrame(frame);
+
+    // ---- Input ------------------------------------------------------------
+    const GAME_KEYS = new Set(['arrowup', 'arrowdown', ' ', 'escape']);
 
     document.addEventListener("keydown", (e) => {
-      heldKeys.add(e.key);
+      unlockAudio();
+      const key = e.key.toLowerCase();       // works with Caps Lock / Shift
+      if (GAME_KEYS.has(key)) e.preventDefault();  // stop arrows from scrolling the page
+      heldKeys.add(key);
+      if (e.repeat) return;
 
-      if (e.key === 'w') leftPaddleVel = -leftPaddleSpeed;
-      if (e.key === 's') leftPaddleVel = leftPaddleSpeed;
-      if (e.key === 'ArrowUp') rightPaddleVel = -rightPaddleSpeed;
-      if (e.key === 'ArrowDown') rightPaddleVel = rightPaddleSpeed;
+      if (key === 'p' || key === 'escape') { togglePause(); return; }
 
-      if (gameState === 'menu' && e.key.toLowerCase() === 'g') {
-        gameState = 'playing';
-        leftScore = 0;
-        rightScore = 0;
-        puckX = 395;
-        puckY = 295;
+      if ((gameState === 'menu' || gameState === 'quit') && key === 'g') {
+        newGame();
       } else if (gameState === 'gameover') {
-        if (e.key.toLowerCase() === 'r') {
-          gameState = 'playing';
-          leftScore = 0;
-          rightScore = 0;
-          puckX = 395;
-          puckY = 295;
-        } else if (e.key.toLowerCase() === 'q') {
-          drawMenu('Thanks for playing!');
-        }
+        if (key === 'r') newGame();
+        else if (key === 'q') gameState = 'quit';
       }
     });
 
     document.addEventListener("keyup", (e) => {
-      heldKeys.delete(e.key);
+      heldKeys.delete(e.key.toLowerCase());
+    });
 
-      if (e.key === 'w' || e.key === 's') leftPaddleVel = 0;
-      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') rightPaddleVel = 0;
+    // Releasing keys while the window is unfocused never fires keyup,
+    // so clear them and pause if a game is running.
+    window.addEventListener("blur", () => {
+      heldKeys.clear();
+      if (gameState === 'playing' || gameState === 'serving') togglePause();
     });
 
     canvas.addEventListener("mousedown", () => {
+      unlockAudio();
       canvas.focus();
+    });
+
+    pauseBtn.addEventListener("click", () => {
+      unlockAudio();
+      togglePause();
     });
   </script>
 </body>
