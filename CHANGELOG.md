@@ -2,6 +2,61 @@
 
 Each version is saved in full in `versions/`.
 
+## v2.1 — 2026-12-11 — Console menu, then a full-window game
+
+Snapshot: `versions/hockey-v2.1.html`
+
+v2.0 showed the TV and console together, which made the game screen too small to play well.
+v2.0 is kept as a reference design.
+
+- **Console view (first screen):** the console fills the window. Set the switches, pick a
+  game, then press START (or Enter). A hint line explains what to do and why START is greyed out
+  when a game that isn't built yet is selected.
+- **Game view:** the TV fills the window (4:3, as large as fits), with PAUSE (P) and MENU (M)
+  buttons in a slim bar.
+- **MENU** pauses the game and returns to the console. Size, Speed, Angle and Serve changes apply
+  on RESUME (Esc), after a one-second "GET READY". Changing the game, turning Power off or
+  pressing Reset ends the paused game. START then becomes NEW GAME.
+- Manual serve: the TV says which player should press Space, and clicking the screen also serves.
+- Reset on the console starts a new game. START turns Power on if it was off.
+- The slide levers are now just decoration showing the paddle positions (no dragging),
+  because they are hidden while playing. The F "big screen" key is gone; it isn't needed any more.
+- At game over: R plays again, M goes to the menu.
+
+**Tested:** 26 automated checks in headless Chrome covering the whole flow, plus screenshots of both views.
+
+## v2.0 — 2026-12-11 — Virtual Unisonic Tournament 1000
+
+Snapshot: `versions/hockey-v2.0.html`
+
+The game now runs inside a drawing of the real console (from photos of the user's unit), with
+a TV above it.
+
+**Console**
+- Built entirely in HTML/CSS: grey case, speaker grilles, raised black control panel,
+  "Tournament 1000 by Unisonic" plate, scorer strips, game selector and slide levers.
+- Working controls: Reset, Size, Speed, Angle, Power, Serve Auto/Manual and the Serve button,
+  plus the Game Selector. Clicking a switch flips it, with a small click sound.
+- Slide levers can be dragged with the mouse or a finger to set the paddle position, like the
+  real levers. Their knobs also follow the paddles when the keyboard is used.
+- The scorer strips' knobs follow the score automatically (on the real console they were moved by hand).
+- Tennis, Squash and Practice show "Coming soon" on the TV.
+
+**TV**
+- CRT look: rounded screen, scanlines, curved-glass shading, soft phosphor glow and a power LED.
+- Turning Power off collapses the picture to a line, like an old TV. Turning it on starts a new game.
+- F switches to "big screen" mode (console hidden, TV fills the window).
+
+**Game changes**
+- First to 15 wins (was first to 9, win by 2), matching the console's scorer strips.
+- Every game starts with a serve instead of a puck already moving.
+- Size: Pro = 60 px paddles, Am = 100 px. Speed: Pro = 12, Am = 8 (was 8.4 to 9).
+- Angle: Am bounces at 2 fixed angles, Pro at 4 (two of them steep), instead of any angle.
+- Keys: Space = serve, R or G = reset. Q (quit) was removed; use the Power switch.
+
+**Tested:** 20 automated checks in headless Chrome (switches, scoring, winning on either side,
+manual serve, pause, power, game selector, levers, keyboard), plus screenshots.
+
 ## v1.1 — 2026-12-11 — Smoother play and pause
 
 Snapshot: `versions/hockey-v1.1.html`

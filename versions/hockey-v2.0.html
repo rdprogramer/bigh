@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Unisonic Tournament 1000</title>
+  <!-- Version 2.0 — virtual Unisonic Tournament 1000. See CHANGELOG.md; older versions live in /versions. -->
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: radial-gradient(ellipse at 50% 30%, #3a352f 0%, #1c1a17 70%);
+      overflow: hidden;
+      font-family: Helvetica, Arial, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* The whole scene is laid out at a fixed design size, then scaled to fit the window. */
+    #fit { position: absolute; left: 0; top: 0; }
+    #stage {
+      position: absolute;
+      left: 0; top: 0;
+      width: 1000px;
+      transform-origin: 0 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      padding: 16px 0;
+    }
+
+    /* ---------- TV ---------- */
+    #tv {
+      width: 760px;
+      padding: 34px 34px 46px;
+      box-sizing: border-box;
+      border-radius: 30px;
+      background: linear-gradient(180deg, #2c2c2c, #161616);
+      box-shadow: 0 18px 40px rgba(0,0,0,.6), inset 0 2px 0 #444, inset 0 -3px 0 #0a0a0a;
+      position: relative;
+    }
+    .screen {
+      position: relative;
+      width: 692px;
+      height: 519px;              /* 4:3 */
+      border-radius: 26px / 22px;
+      overflow: hidden;
+      background: #050505;
+      box-shadow: 0 0 0 6px #0c0c0c, inset 0 0 40px #000;
+    }
+    .screen canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      outline: none;
+      transform-origin: 50% 50%;
+    }
+    .screen::before {               /* scanlines */
+      content: "";
+      position: absolute; inset: 0;
+      background: repeating-linear-gradient(0deg, rgba(0,0,0,.22) 0 1px, transparent 1px 3px);
+      pointer-events: none;
+      z-index: 2;
+    }
+    .screen::after {                /* curved-glass shading */
+      content: "";
+      position: absolute; inset: 0;
+      background:
+        radial-gradient(ellipse at 30% 20%, rgba(255,255,255,.07), transparent 45%),
+        radial-gradient(ellipse at 50% 50%, transparent 60%, rgba(0,0,0,.55) 100%);
+      pointer-events: none;
+      z-index: 3;
+    }
+    .screen.off canvas { animation: crt-off .35s ease-in forwards; }
+    .screen.on canvas  { animation: crt-on .3s ease-out; }
+    @keyframes crt-off {
+      0%   { transform: scale(1, 1); filter: brightness(1); }
+      60%  { transform: scale(1, .006); filter: brightness(3); }
+      100% { transform: scale(0, .006); filter: brightness(0); }
+    }
+    @keyframes crt-on {
+      0%   { transform: scale(1, .006); filter: brightness(3); }
+      100% { transform: scale(1, 1); filter: brightness(1); }
+    }
+    .tv-led {
+      position: absolute;
+      right: 44px; bottom: 17px;
+      width: 9px; height: 9px;
+      border-radius: 50%;
+      background: #3a0d0d;
+    }
+    .tv-led.lit { background: #ff3b2f; box-shadow: 0 0 8px #ff3b2f; }
+
+    /* ---------- Console body ---------- */
+    #console {
+      position: relative;
+      width: 1000px;
+      height: 560px;
+      border-radius: 34px;
+      background: linear-gradient(180deg, #d9d6cf 0%, #c9c5bd 55%, #b9b5ad 100%);
+      border: 7px solid #34322f;
+      box-sizing: border-box;
+      box-shadow: 0 22px 50px rgba(0,0,0,.65), inset 0 3px 0 rgba(255,255,255,.6), inset 0 -6px 12px rgba(0,0,0,.18);
+    }
+    .grille {
+      position: absolute;
+      top: 34px;
+      width: 230px; height: 170px;
+      border-radius: 6px;
+      background:
+        repeating-linear-gradient(180deg, #8e8b84 0 4px, #e3e0d9 4px 6px, #b4b0a8 6px 10px);
+      box-shadow: inset 0 2px 6px rgba(0,0,0,.45), 0 1px 0 rgba(255,255,255,.7);
+      border: 3px solid #bdb9b1;
+    }
+    .grille.left  { left: 34px; }
+    .grille.right { right: 34px; }
+
+    .badge {
+      position: absolute;
+      top: 290px;
+      width: 30px; height: 30px;
+      background: #e9e7e2;
+      border: 2px solid #8d8a84;
+      border-radius: 3px;
+      font-size: 16px;
+      line-height: 28px;
+      text-align: center;
+      color: #333;
+      transform: rotate(-40deg);
+    }
+    .badge.left  { left: 175px; }
+    .badge.right { right: 175px; transform: rotate(40deg); }
+
+    /* Slide levers */
+    .lever {
+      position: absolute;
+      top: 410px;
+      width: 290px; height: 46px;
+      border-radius: 6px;
+      background: linear-gradient(180deg, #f2f2f0, #bdbdbb);
+      box-shadow: 0 2px 4px rgba(0,0,0,.45), inset 0 1px 0 #fff;
+      cursor: grab;
+      touch-action: none;
+    }
+    .lever.left  { left: -6px;  transform: rotate(-38deg); }
+    .lever.right { right: -6px; transform: rotate(38deg); }
+    .lever::before {                /* the slot */
+      content: "";
+      position: absolute;
+      left: 20px; right: 20px; top: 19px;
+      height: 8px;
+      border-radius: 4px;
+      background: #2a2a2a;
+      box-shadow: inset 0 2px 3px #000;
+    }
+    .lever .knob {
+      position: absolute;
+      top: -6px;
+      left: 0;
+      width: 58px; height: 58px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #6a6a6a 0%, #222 45%, #050505 100%);
+      box-shadow: 0 6px 10px rgba(0,0,0,.55);
+      pointer-events: none;
+    }
+
+    /* Raised center section holding the black control panel */
+    .bezel {
+      position: absolute;
+      left: 290px; top: -12px;
+      width: 420px; height: 548px;
+      border-radius: 14px;
+      background: linear-gradient(180deg, #e6e4df, #cfccc6);
+      box-shadow: 0 4px 10px rgba(0,0,0,.35), inset 0 2px 0 #fff;
+    }
+    .panel {
+      position: absolute;
+      left: 16px; top: 16px; right: 16px; bottom: 16px;
+      border-radius: 6px;
+      background: linear-gradient(180deg, #1d1d1d, #0f0f0f);
+      box-shadow: inset 0 0 0 2px #2b2b2b, inset 0 3px 8px #000;
+      color: #e8e8e8;
+      padding: 10px 14px;
+      box-sizing: border-box;
+    }
+    .label { font-size: 10px; height: 12px; line-height: 12px; color: #d0d0d0; }
+
+    .controls-row { display: flex; justify-content: space-between; }
+    .ctl {
+      width: 46px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .ctl .spot { height: 50px; display: flex; align-items: center; justify-content: center; position: relative; }
+
+    .chrome {
+      width: 30px; height: 30px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #ffffff 0%, #dcdcdc 28%, #8d8d8d 68%, #4a4a4a 100%);
+      box-shadow: 0 3px 5px rgba(0,0,0,.8);
+    }
+    .toggle { cursor: pointer; }
+    .toggle .slot {
+      position: absolute;
+      left: 50%; top: 50%;
+      width: 10px; height: 36px;
+      margin: -18px 0 0 -5px;
+      border-radius: 5px;
+      background: #000;
+      box-shadow: inset 0 0 0 1px #333;
+    }
+    .toggle .chrome { position: relative; transition: transform .08s; transform: translateY(-9px); }
+    .toggle.down .chrome { transform: translateY(9px); }
+    .push { cursor: pointer; }
+    .push .chrome { transition: transform .05s; }
+    .push:active .chrome, .push.pressed .chrome { transform: scale(.88); box-shadow: 0 1px 2px rgba(0,0,0,.8); }
+    .push.waiting .chrome { animation: glow 1s ease-in-out infinite; }
+    @keyframes glow {
+      50% { box-shadow: 0 3px 5px rgba(0,0,0,.8), 0 0 14px 4px rgba(255,255,255,.55); }
+    }
+
+    .names-row { display: flex; justify-content: space-between; font-size: 13px; margin-top: 2px; }
+    .names-row span { width: 46px; text-align: center; }
+    .names-row .serve-name {
+      width: 98px;
+      border: 1px solid #cfcfcf;
+      border-top: none;
+      height: 6px;
+      position: relative;
+      margin-top: 4px;
+    }
+    .names-row .serve-name i {
+      position: absolute;
+      left: 50%; top: -4px;
+      transform: translateX(-50%);
+      font-style: normal;
+      background: #141414;
+      padding: 0 4px;
+    }
+
+    .plate {
+      margin: 14px 2px 12px;
+      height: 62px;
+      border-radius: 3px;
+      background: linear-gradient(180deg, #fbfbf9, #e4e2dc);
+      color: #222;
+      text-align: center;
+      box-shadow: inset 0 0 0 1px #9a9890;
+    }
+    .plate .model { font-size: 26px; padding-top: 6px; letter-spacing: .5px; }
+    .plate .by { font-size: 13px; color: #2a7bd5; margin-left: 110px; margin-top: -2px; }
+    .plate .by b { font-size: 22px; font-weight: normal; }
+
+    .lower { display: flex; justify-content: space-between; align-items: flex-start; }
+    .group { display: flex; flex-direction: column; align-items: center; }
+    .group h3 {
+      margin: 0 0 8px;
+      font-size: 12px;
+      font-weight: normal;
+      text-align: center;
+      line-height: 13px;
+      height: 26px;
+    }
+    .cols { display: flex; gap: 10px; }
+
+    .rail {
+      position: relative;
+      width: 12px;
+      height: 268px;
+      border-radius: 6px;
+      background: #000;
+      box-shadow: inset 0 0 0 1px #333;
+    }
+    .rail .chrome {
+      position: absolute;
+      left: 50%;
+      width: 24px; height: 24px;
+      margin-left: -12px;
+      transition: top .25s ease;
+    }
+    .rail.selector { cursor: pointer; height: 250px; margin-top: 6px; }
+
+    .strip {
+      width: 30px;
+      height: 268px;
+      border-radius: 2px;
+      display: flex;
+      flex-direction: column;
+      font-size: 10px;
+      text-align: center;
+    }
+    .strip span { flex: 1; display: flex; align-items: center; justify-content: center; }
+    .strip span.win { background: #111; color: #e8e8e8; font-size: 9px; flex: 1.2; }
+    .strip.blue   { background: #1f88d8; color: #fff; }
+    .strip.yellow { background: #e9b92c; color: #7a5a00; }
+
+    .tiles { display: flex; flex-direction: column; gap: 14px; margin-top: 6px; }
+    .tile {
+      width: 92px; height: 50px;
+      box-sizing: border-box;
+      background: #2a2a2a;
+      border: 1px solid #3c3c3c;
+      font-size: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      cursor: pointer;
+      position: relative;
+      line-height: 13px;
+    }
+    .tile:hover { border-color: #777; }
+    .tile.squash::after {
+      content: "";
+      position: absolute;
+      left: -1px; right: -1px; bottom: -9px;
+      height: 9px;
+      background: #d8322a;
+    }
+    .tile.practice { background: #d8322a; border-color: #e04a40; }
+
+    /* ---------- Help bar ---------- */
+    #help {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      color: #bdb7ad;
+      font-size: 15px;
+    }
+    #help button {
+      background: #26231f;
+      color: #eee;
+      border: 1px solid #8a847a;
+      border-radius: 4px;
+      font: bold 14px Helvetica, Arial, sans-serif;
+      padding: 6px 16px;
+      cursor: pointer;
+    }
+    #help button:hover { background: #3a362f; }
+    #help button:disabled { opacity: .35; cursor: default; }
+
+    /* Big-screen mode: hide the console and let the TV fill the window */
+    body.bigscreen #console { display: none; }
+  </style>
+</head>
+<body>
+  <div id="fit">
+    <div id="stage">
+
+      <div id="tv">
+        <div class="screen" id="screen">
+          <canvas id="gameCanvas" width="1200" height="900" tabindex="0"></canvas>
+        </div>
+        <div class="tv-led lit" id="tvLed"></div>
+      </div>
+
+      <div id="console">
+        <div class="grille left"></div>
+        <div class="grille right"></div>
+        <div class="badge left">⇧</div>
+        <div class="badge right">⇧</div>
+        <div class="lever left"  id="leverLeft"><div class="knob"></div></div>
+        <div class="lever right" id="leverRight"><div class="knob"></div></div>
+
+        <div class="bezel">
+          <div class="panel">
+            <div class="controls-row">
+              <div class="ctl"><div class="label"></div>
+                <div class="spot push" id="resetBtn" title="Reset: start a new game (R)"><div class="chrome"></div></div>
+                <div class="label"></div></div>
+              <div class="ctl"><div class="label">Pro</div>
+                <div class="spot toggle down" data-switch="size" title="Size: Pro = small paddles, Am = large paddles"><div class="slot"></div><div class="chrome"></div></div>
+                <div class="label">Am</div></div>
+              <div class="ctl"><div class="label">Pro</div>
+                <div class="spot toggle down" data-switch="speed" title="Speed: Pro = fast puck, Am = slow puck"><div class="slot"></div><div class="chrome"></div></div>
+                <div class="label">Am</div></div>
+              <div class="ctl"><div class="label">Pro</div>
+                <div class="spot toggle down" data-switch="angle" title="Angle: Pro = sharper bounces, Am = gentler bounces"><div class="slot"></div><div class="chrome"></div></div>
+                <div class="label">Am</div></div>
+              <div class="ctl"><div class="label">On</div>
+                <div class="spot toggle" data-switch="power" title="Power"><div class="slot"></div><div class="chrome"></div></div>
+                <div class="label">Off</div></div>
+              <div class="ctl"><div class="label">Auto</div>
+                <div class="spot toggle" data-switch="serve" title="Serve: Auto serves by itself, Manual waits for the Serve button"><div class="slot"></div><div class="chrome"></div></div>
+                <div class="label">Manual</div></div>
+              <div class="ctl"><div class="label"></div>
+                <div class="spot push" id="serveBtn" title="Serve (Space) — used when Serve is set to Manual"><div class="chrome"></div></div>
+                <div class="label"></div></div>
+            </div>
+            <div class="names-row">
+              <span>Reset</span><span>Size</span><span>Speed</span><span>Angle</span><span>Power</span>
+              <div class="serve-name"><i>Serve</i></div>
+            </div>
+
+            <div class="plate">
+              <div class="model">Tournament 1000</div>
+              <div class="by">by <b>Unisonic</b></div>
+            </div>
+
+            <div class="lower">
+              <div class="group">
+                <h3>Left Team<br>Scorer</h3>
+                <div class="cols">
+                  <div class="rail"><div class="chrome" id="leftScoreKnob"></div></div>
+                  <div class="strip blue" id="leftStrip"></div>
+                </div>
+              </div>
+
+              <div class="group">
+                <h3>Game Selector</h3>
+                <div class="cols">
+                  <div class="tiles">
+                    <div class="tile" data-game="tennis">Tennis<br>Table Tennis</div>
+                    <div class="tile" data-game="hockey">Hockey<br>Soccer</div>
+                    <div class="tile squash" data-game="squash">Squash</div>
+                    <div class="tile practice" data-game="practice">Practice</div>
+                  </div>
+                  <div class="rail selector" id="selectorRail"><div class="chrome" id="selectorKnob"></div></div>
+                </div>
+              </div>
+
+              <div class="group">
+                <h3>Right Team<br>Scorer</h3>
+                <div class="cols">
+                  <div class="strip yellow" id="rightStrip"></div>
+                  <div class="rail"><div class="chrome" id="rightScoreKnob"></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="help">
+        <span>W/S left · ↑/↓ right · drag the levers · Space serve · R reset · F big screen</span>
+        <button id="pauseBtn">PAUSE (P)</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const W = canvas.width, H = canvas.height;
+    const $ = (id) => document.getElementById(id);
+    const pauseBtn = $("pauseBtn");
+
+    // ---- Tuning ---------------------------------------------------------
+    const TICK_RATE = 60;                       // simulation steps per second
+    const TICK_MS = 1000 / TICK_RATE;
+    const SERVE_DELAY_TICKS = 2 * TICK_RATE;    // pause after a goal
+    const START_DELAY_TICKS = 1 * TICK_RATE;    // pause before the first serve
+    const WIN_SCORE = 15;                       // first to 15, like the scorer strips
+
+    const PADDLE_WIDTH = 16, PUCK_SIZE = 14;
+    const PADDLE_HEIGHT = { am: 100, pro: 60 };  // Size switch
+    const PUCK_SPEED = { am: 8, pro: 12 };      // Speed switch
+    const KEY_PADDLE_SPEED = 12;                // pixels per tick when using keys
+    const LEVER_PADDLE_SPEED = 30;              // max pixels per tick when dragging a lever
+
+    // Paddle x positions: each player has a goalie and a forward
+    const leftGoalieX = 20, leftForwardX = 750;
+    const rightGoalieX = 1170, rightForwardX = 450;
+
+    const WALL = 10;                            // thickness of the rink border
+    const goalTop = H / 2 - 157.5;
+    const goalBottom = H / 2 + 157.5;
+
+    const GAME_NAMES = { tennis: "TENNIS", hockey: "HOCKEY", squash: "SQUASH", practice: "PRACTICE" };
+
+    // ---- Console switches -------------------------------------------------
+    const settings = { size: 'am', speed: 'am', angle: 'am', power: 'on', serve: 'auto', game: 'hockey' };
+
+    // ---- State ----------------------------------------------------------
+    let paddleHeight = PADDLE_HEIGHT.am;
+    let leftPaddleY, rightPaddleY, puckX, puckY, puckSpeedX = 0, puckSpeedY = 0;
+    let prev = {};                  // positions at the previous tick, for smooth drawing
+    let leftScore = 0, rightScore = 0;
+    // off | playing | serving | paused | gameover | unavailable
+    let gameState = 'serving';
+    let pausedFrom = null;          // state to return to when unpausing
+    let serveTicks = 0, serveFromRight = false;
+    const leverTarget = { left: null, right: null };   // paddle Y the lever is asking for
+
+    const heldKeys = new Set();
+
+    // ---- Sound ----------------------------------------------------------
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playBeep(frequency = 440, duration = 100) {
+      if (audioCtx.state !== 'running') return;
+      const oscillator = audioCtx.createOscillator();
+      const gainNode = audioCtx.createGain();
+      oscillator.type = 'square';
+      oscillator.frequency.setValueAtTime(frequency, audioCtx.currentTime);
+      gainNode.gain.setValueAtTime(0.2, audioCtx.currentTime);
+      oscillator.connect(gainNode);
+      gainNode.connect(audioCtx.destination);
+      oscillator.start();
+      oscillator.stop(audioCtx.currentTime + duration / 1000);
+    }
+    // Browsers start audio suspended until the user interacts with the page.
+    function unlockAudio() {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    // ---- Game flow ------------------------------------------------------
+    function savePrev() {
+      prev = { leftPaddleY, rightPaddleY, puckX, puckY };
+    }
+
+    function newGame() {
+      if (settings.power === 'off') return;
+      leftScore = 0;
+      rightScore = 0;
+      leftPaddleY = rightPaddleY = (H - paddleHeight) / 2;
+      leverTarget.left = leverTarget.right = null;
+      puckSpeedX = puckSpeedY = 0;
+      pausedFrom = null;
+      if (settings.game !== 'hockey') {
+        gameState = 'unavailable';
+      } else {
+        gameState = 'serving';
+        serveTicks = START_DELAY_TICKS;
+        serveFromRight = Math.random() < 0.5;
+      }
+      savePrev();
+      updateConsole();
+    }
+
+    function servePuck(fromRight) {
+      const speed = PUCK_SPEED[settings.speed];
+      puckX = fromRight ? W - 40 : 30 + Math.random() * 20;
+      puckY = goalTop + 20 + Math.random() * (goalBottom - goalTop - 40);
+      puckSpeedX = (fromRight ? -1 : 1) * speed;
+      puckSpeedY = (Math.random() - 0.5) * speed * 0.7;
+      prev.puckX = puckX; prev.puckY = puckY;   // don't smear the puck across the rink
+      gameState = 'playing';
+      updateConsole();
+    }
+
+    function goalScored(byLeft) {
+      if (byLeft) leftScore++; else rightScore++;
+      playBeep(900);
+      puckSpeedX = puckSpeedY = 0;
+      gameState = 'serving';
+      serveTicks = SERVE_DELAY_TICKS;
+      serveFromRight = !byLeft;                 // the player who was scored on serves
+      updateConsole();
+    }
+
+    function winner() {
+      if (leftScore >= WIN_SCORE) return 'LEFT';
+      if (rightScore >= WIN_SCORE) return 'RIGHT';
+      return null;
+    }
+
+    // Serve button: only does something when Serve is on Manual and the puck is waiting.
+    function pressServe() {
+      if (gameState === 'serving' && settings.serve === 'manual' && serveTicks <= 0) {
+        servePuck(serveFromRight);
+      }
+    }
+
+    function togglePause() {
+      if (gameState === 'playing' || gameState === 'serving') {
+        pausedFrom = gameState;
+        gameState = 'paused';
+      } else if (gameState === 'paused') {
+        gameState = pausedFrom;
+        pausedFrom = null;
+        savePrev();
+      }
+      updateConsole();
+    }
+
+    // ---- Switch changes --------------------------------------------------
+    function setSwitch(name, value) {
+      const old = settings[name];
+      if (old === value) return;
+      settings[name] = value;
+
+      if (name === 'power') {
+        const screen = $("screen");
+        screen.classList.toggle('off', value === 'off');
+        screen.classList.toggle('on', value === 'on');
+        $("tvLed").classList.toggle('lit', value === 'on');
+        if (value === 'off') { gameState = 'off'; pausedFrom = null; }
+        else newGame();
+      } else if (name === 'size') {
+        // Keep each paddle centred on the same spot when its size changes
+        const newHeight = PADDLE_HEIGHT[value];
+        const shift = (paddleHeight - newHeight) / 2;
+        paddleHeight = newHeight;
+        leftPaddleY = clampPaddle(leftPaddleY + shift);
+        rightPaddleY = clampPaddle(rightPaddleY + shift);
+        leverTarget.left = leverTarget.right = null;
+        savePrev();
+      } else if (name === 'speed') {
+        // Keep the puck's direction, change only how fast it goes
+        const oldSpeed = Math.abs(puckSpeedX);
+        if (oldSpeed > 0) {
+          const ratio = PUCK_SPEED[value] / oldSpeed;
+          puckSpeedX *= ratio;
+          puckSpeedY *= ratio;
+        }
+      } else if (name === 'game') {
+        newGame();
+      }
+      updateConsole();
+    }
+
+    // ---- Simulation (runs at a fixed 60 steps per second) ----------------
+    function clampPaddle(y) {
+      return Math.max(0, Math.min(H - paddleHeight, y));
+    }
+
+    function movePaddle(y, up, down, side) {
+      const dir = (heldKeys.has(down) ? 1 : 0) - (heldKeys.has(up) ? 1 : 0);
+      if (dir !== 0) {
+        leverTarget[side] = null;               // keys take over from the lever
+        return clampPaddle(y + dir * KEY_PADDLE_SPEED);
+      }
+      const target = leverTarget[side];
+      if (target === null) return y;
+      const step = Math.max(-LEVER_PADDLE_SPEED, Math.min(LEVER_PADDLE_SPEED, target - y));
+      return clampPaddle(y + step);
+    }
+
+    function updatePaddles() {
+      leftPaddleY = movePaddle(leftPaddleY, 'w', 's', 'left');
+      rightPaddleY = movePaddle(rightPaddleY, 'arrowup', 'arrowdown', 'right');
+    }
+
+    function hits(paddleX, paddleY) {
+      return puckX <= paddleX + PADDLE_WIDTH &&
+             puckX + PUCK_SIZE >= paddleX &&
+             puckY + PUCK_SIZE >= paddleY &&
+             puckY <= paddleY + paddleHeight;
+    }
+
+    // Angle switch: Am gives 2 bounce angles, Pro gives 4 (two of them steep).
+    function deflect(paddleY) {
+      const hitPos = (puckY + PUCK_SIZE / 2 - (paddleY + paddleHeight / 2)) / (paddleHeight / 2);
+      const dir = hitPos < 0 ? -1 : 1;
+      const speed = Math.abs(puckSpeedX);
+      let slope;
+      if (settings.angle === 'am') slope = 0.45;
+      else slope = Math.abs(hitPos) > 0.5 ? 1.0 : 0.3;
+      puckSpeedY = dir * slope * speed;
+    }
+
+    function update() {
+      savePrev();
+      updatePaddles();
+
+      if (gameState === 'serving') {
+        if (serveTicks > 0) serveTicks--;
+        if (serveTicks === 0) {
+          if (winner()) {
+            gameState = 'gameover';
+            playBeep(1200, 400);
+            updateConsole();
+            return;
+          }
+          if (settings.serve === 'auto') servePuck(serveFromRight);
+          else if (!$("serveBtn").classList.contains('waiting')) updateConsole();  // makes the Serve button glow
+        }
+        return;
+      }
+
+      puckX += puckSpeedX;
+      puckY += puckSpeedY;
+
+      // Forwards: deflect the puck toward the opponent's goal
+      if (hits(leftForwardX, leftPaddleY)) {
+        if (puckSpeedX < 0) puckSpeedX = -puckSpeedX;
+        deflect(leftPaddleY);
+        playBeep(600);
+      }
+      if (hits(rightForwardX, rightPaddleY)) {
+        if (puckSpeedX > 0) puckSpeedX = -puckSpeedX;
+        deflect(rightPaddleY);
+        playBeep(600);
+      }
+
+      // Goalies: send the puck straight back
+      if (hits(leftGoalieX, leftPaddleY) && puckSpeedX < 0) {
+        puckSpeedX = -puckSpeedX;
+        playBeep(600);
+      }
+      if (hits(rightGoalieX, rightPaddleY) && puckSpeedX > 0) {
+        puckSpeedX = -puckSpeedX;
+        playBeep(600);
+      }
+
+      const inGoalMouth = puckY >= goalTop && puckY + PUCK_SIZE <= goalBottom;
+
+      // Goals
+      if (puckX <= WALL && inGoalMouth) { goalScored(false); return; }
+      if (puckX + PUCK_SIZE >= W - WALL && inGoalMouth) { goalScored(true); return; }
+
+      // End boards: push the puck back inside so it can't get stuck in the wall
+      if (puckX <= WALL) {
+        puckX = WALL;
+        puckSpeedX = Math.abs(puckSpeedX);
+        playBeep(300);
+      } else if (puckX + PUCK_SIZE >= W - WALL) {
+        puckX = W - WALL - PUCK_SIZE;
+        puckSpeedX = -Math.abs(puckSpeedX);
+        playBeep(300);
+      }
+
+      // Top and bottom boards
+      if (puckY <= WALL) {
+        puckY = WALL;
+        puckSpeedY = Math.abs(puckSpeedY);
+        playBeep(500);
+      } else if (puckY + PUCK_SIZE >= H - WALL) {
+        puckY = H - WALL - PUCK_SIZE;
+        puckSpeedY = -Math.abs(puckSpeedY);
+        playBeep(500);
+      }
+    }
+
+    // ---- Drawing the TV picture ---------------------------------------------
+    function drawRect(x, y, w, h) {
+      ctx.fillRect(Math.round(x), Math.round(y), w, h);
+    }
+
+    function drawScore() {
+      ctx.font = "100px Arial";
+      ctx.textAlign = "left";
+      ctx.fillText(leftScore, W / 4, 100);
+      ctx.textAlign = "right";
+      ctx.fillText(rightScore, W * 3 / 4, 100);
+    }
+
+    function drawBorders() {
+      ctx.strokeStyle = "white";
+      ctx.lineWidth = 12;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(10, 0);  ctx.lineTo(W - 10, 0);
+      ctx.moveTo(10, H);  ctx.lineTo(W - 10, H);
+      ctx.moveTo(0, 0);   ctx.lineTo(0, goalTop);
+      ctx.moveTo(0, goalBottom); ctx.lineTo(0, H);
+      ctx.moveTo(W, 0);   ctx.lineTo(W, goalTop);
+      ctx.moveTo(W, goalBottom); ctx.lineTo(W, H);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    function drawCenteredText(lines, size = 60) {
+      ctx.textAlign = "center";
+      lines.forEach((line, i) => {
+        ctx.font = `${i === 0 ? size : size * 0.45}px Arial`;
+        ctx.fillText(line, W / 2, H / 2 + (i === 0 ? 0 : 20 + i * size * 0.6));
+      });
+    }
+
+    // alpha: how far we are between the previous tick and the current one (0..1)
+    function draw(alpha) {
+      ctx.shadowBlur = 0;
+      ctx.clearRect(0, 0, W, H);
+      if (gameState === 'off') return;
+
+      // A soft glow like phosphor on an old TV
+      ctx.fillStyle = "white";
+      ctx.shadowColor = "rgba(255,255,255,0.35)";
+      ctx.shadowBlur = 8;
+
+      if (gameState === 'unavailable') {
+        drawCenteredText([GAME_NAMES[settings.game], "Coming soon. Move the Game Selector to Hockey."]);
+        return;
+      }
+
+      const lerp = (a, b) => a + (b - a) * alpha;
+      const lY = lerp(prev.leftPaddleY, leftPaddleY);
+      const rY = lerp(prev.rightPaddleY, rightPaddleY);
+
+      drawScore();
+      drawBorders();
+      for (let y = 0; y < H; y += 20) drawRect(W / 2 - 2, y, 4, 10);
+
+      drawRect(leftGoalieX, lY, PADDLE_WIDTH, paddleHeight);
+      drawRect(leftForwardX, lY, PADDLE_WIDTH, paddleHeight);
+      drawRect(rightGoalieX, rY, PADDLE_WIDTH, paddleHeight);
+      drawRect(rightForwardX, rY, PADDLE_WIDTH, paddleHeight);
+
+      const puckInPlay = gameState === 'playing' || (gameState === 'paused' && pausedFrom === 'playing');
+      if (puckInPlay) drawRect(lerp(prev.puckX, puckX), lerp(prev.puckY, puckY), PUCK_SIZE, PUCK_SIZE);
+
+      if (gameState === 'gameover') {
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = "rgba(0,0,0,0.6)";
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = "white";
+        drawCenteredText([`${winner()} WINS!`, "Press RESET to play again"], 90);
+      } else if (gameState === 'paused') {
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = "rgba(0,0,0,0.6)";
+        ctx.fillRect(0, 0, W, H);
+        ctx.fillStyle = "white";
+        drawCenteredText(["PAUSED", "Press P or Esc to resume"], 80);
+      }
+    }
+
+    // ---- Console display: switches, scorer strips, levers -------------------
+    function scoreKnobTop(score, railHeight) {
+      // The strip has 15 numbers plus a taller "win" box (flex 1.2) at the bottom.
+      const row = railHeight / 16.2;
+      if (score <= 0) return -2;
+      if (score >= WIN_SCORE) return 15 * row + 0.6 * row - 12;
+      return (score - 0.5) * row - 12;
+    }
+
+    function updateConsole() {
+      document.querySelectorAll('.toggle').forEach((t) => {
+        const name = t.dataset.switch;
+        const upValue = { size: 'pro', speed: 'pro', angle: 'pro', power: 'on', serve: 'auto' }[name];
+        t.classList.toggle('down', settings[name] !== upValue);
+      });
+
+      // The real scorer strips were moved by hand; here they follow the score.
+      $("leftScoreKnob").style.top = scoreKnobTop(leftScore, 268) + "px";
+      $("rightScoreKnob").style.top = scoreKnobTop(rightScore, 268) + "px";
+
+      const order = ['tennis', 'hockey', 'squash', 'practice'];
+      $("selectorKnob").style.top = (25 + order.indexOf(settings.game) * 64 - 12) + "px";
+
+      const waiting = gameState === 'serving' && settings.serve === 'manual' && serveTicks <= 0;
+      $("serveBtn").classList.toggle('waiting', waiting);
+
+      const canPause = ['playing', 'serving', 'paused'].includes(gameState);
+      pauseBtn.disabled = !canPause;
+      pauseBtn.textContent = gameState === 'paused' ? 'RESUME (P)' : 'PAUSE (P)';
+    }
+
+    function buildStrips() {
+      for (const id of ["leftStrip", "rightStrip"]) {
+        const strip = $(id);
+        for (let n = 1; n <= 15; n++) {
+          const s = document.createElement('span');
+          s.textContent = n;
+          strip.appendChild(s);
+        }
+        const win = document.createElement('span');
+        win.className = 'win';
+        win.textContent = 'win';
+        strip.appendChild(win);
+      }
+    }
+
+    // Slide levers. Left lever: its far (upper-right) end = paddle at the top.
+    // Right lever is mirrored: its near (upper-left) end = paddle at the top.
+    const levers = {
+      left:  { el: $("leverLeft"),  angle: -38, topAtEnd: true },
+      right: { el: $("leverRight"), angle:  38, topAtEnd: false },
+    };
+    const KNOB = 58, LEVER_LEN = 290, LEVER_PAD = 6;
+
+    function paddleYOf(side) { return side === 'left' ? leftPaddleY : rightPaddleY; }
+
+    function drawLevers() {
+      for (const side of ['left', 'right']) {
+        const lever = levers[side];
+        const travel = LEVER_LEN - KNOB - 2 * LEVER_PAD;
+        const up = 1 - paddleYOf(side) / (H - paddleHeight);     // 1 = paddle at the top
+        const f = lever.topAtEnd ? up : 1 - up;
+        lever.el.firstElementChild.style.left = (LEVER_PAD + f * travel) + "px";
+      }
+    }
+
+    function leverFromPointer(side, e) {
+      const lever = levers[side];
+      const rect = lever.el.getBoundingClientRect();
+      const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+      const a = lever.angle * Math.PI / 180;
+      const along = (e.clientX - cx) * Math.cos(a) + (e.clientY - cy) * Math.sin(a);
+      const travel = (LEVER_LEN - KNOB - 2 * LEVER_PAD) * stageScale;
+      let f = Math.max(0, Math.min(1, 0.5 + along / travel));
+      const up = lever.topAtEnd ? f : 1 - f;
+      leverTarget[side] = (1 - up) * (H - paddleHeight);
+    }
+
+    for (const side of ['left', 'right']) {
+      const el = levers[side].el;
+      el.addEventListener('pointerdown', (e) => {
+        unlockAudio();
+        el.setPointerCapture(e.pointerId);
+        el.style.cursor = 'grabbing';
+        leverFromPointer(side, e);
+      });
+      el.addEventListener('pointermove', (e) => {
+        if (el.hasPointerCapture(e.pointerId)) leverFromPointer(side, e);
+      });
+      el.addEventListener('pointerup', () => { el.style.cursor = ''; });
+    }
+
+    // ---- Console controls -------------------------------------------------
+    document.querySelectorAll('.toggle').forEach((t) => {
+      t.addEventListener('click', () => {
+        unlockAudio();
+        const name = t.dataset.switch;
+        const pairs = { size: ['pro', 'am'], speed: ['pro', 'am'], angle: ['pro', 'am'],
+                        power: ['on', 'off'], serve: ['auto', 'manual'] };
+        const [a, b] = pairs[name];
+        setSwitch(name, settings[name] === a ? b : a);
+        playClick();
+      });
+    });
+
+    document.querySelectorAll('.tile').forEach((tile) => {
+      tile.addEventListener('click', () => { unlockAudio(); setSwitch('game', tile.dataset.game); playClick(); });
+    });
+    $("selectorRail").addEventListener('click', (e) => {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const i = Math.max(0, Math.min(3, Math.floor((e.clientY - rect.top) / rect.height * 4)));
+      setSwitch('game', ['tennis', 'hockey', 'squash', 'practice'][i]);
+      playClick();
+    });
+
+    $("resetBtn").addEventListener('click', () => { unlockAudio(); newGame(); });
+    $("serveBtn").addEventListener('click', () => { unlockAudio(); pressServe(); });
+    pauseBtn.addEventListener('click', () => { unlockAudio(); togglePause(); canvas.focus(); });
+
+    // A quiet mechanical click for switches
+    function playClick() {
+      if (audioCtx.state !== 'running') return;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(2000, audioCtx.currentTime);
+      gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.03);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.03);
+    }
+
+    // ---- Keyboard ---------------------------------------------------------
+    const GAME_KEYS = new Set(['arrowup', 'arrowdown', ' ', 'escape']);
+
+    document.addEventListener("keydown", (e) => {
+      unlockAudio();
+      const key = e.key.toLowerCase();             // works with Caps Lock / Shift
+      if (GAME_KEYS.has(key)) e.preventDefault();  // stop arrows/space from scrolling the page
+      heldKeys.add(key);
+      if (e.repeat) return;
+
+      if (key === 'p' || key === 'escape') togglePause();
+      else if (key === 'r' || key === 'g') newGame();
+      else if (key === ' ') pressServe();
+      else if (key === 'f') { document.body.classList.toggle('bigscreen'); fitStage(); }
+    });
+
+    document.addEventListener("keyup", (e) => {
+      heldKeys.delete(e.key.toLowerCase());
+    });
+
+    // Releasing keys while the window is unfocused never fires keyup,
+    // so clear them and pause if a game is running.
+    window.addEventListener("blur", () => {
+      heldKeys.clear();
+      if (gameState === 'playing' || gameState === 'serving') togglePause();
+    });
+
+    canvas.addEventListener("mousedown", () => { unlockAudio(); canvas.focus(); });
+
+    // ---- Fit the scene to the window ---------------------------------------
+    let stageScale = 1;
+    function fitStage() {
+      const stage = $("stage");
+      stage.style.transform = 'none';
+      const w = stage.offsetWidth, h = stage.offsetHeight;
+      stageScale = Math.min(window.innerWidth / w, window.innerHeight / h);
+      stage.style.transform = `scale(${stageScale})`;
+      const fit = $("fit");
+      fit.style.left = (window.innerWidth - w * stageScale) / 2 + "px";
+      fit.style.top = (window.innerHeight - h * stageScale) / 2 + "px";
+    }
+    window.addEventListener('resize', fitStage);
+
+    // ---- Main loop: fixed-step simulation, drawn on every display frame ----
+    let lastTime = performance.now();
+    let accumulator = 0;
+
+    function frame(now) {
+      // Clamp long gaps (tab switch, debugger) so the game doesn't fast-forward
+      accumulator += Math.min(now - lastTime, 250);
+      lastTime = now;
+
+      if (gameState === 'playing' || gameState === 'serving') {
+        while (accumulator >= TICK_MS && (gameState === 'playing' || gameState === 'serving')) {
+          update();
+          accumulator -= TICK_MS;
+        }
+        draw(gameState === 'playing' || gameState === 'serving' ? accumulator / TICK_MS : 1);
+      } else {
+        accumulator = 0;
+        draw(1);
+      }
+      drawLevers();
+      requestAnimationFrame(frame);
+    }
+
+    buildStrips();
+    fitStage();
+    newGame();
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>

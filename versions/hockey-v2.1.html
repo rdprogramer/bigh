@@ -1,0 +1,1071 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Unisonic Tournament 1000</title>
+  <!-- Version 2.1 — console menu, then full-window TV. See CHANGELOG.md; older versions live in /versions. -->
+  <style>
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: radial-gradient(ellipse at 50% 30%, #3a352f 0%, #1c1a17 70%);
+      overflow: hidden;
+      font-family: Helvetica, Arial, sans-serif;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Two views: the console (settings) and the game (full-window TV). */
+    body.view-console #gameView { display: none; }
+    body.view-game #fit { display: none; }
+
+    /* ---------- Console view ---------- */
+    /* Laid out at a fixed design size, then scaled to fit the window by fitStage(). */
+    #fit { position: absolute; left: 0; top: 0; }
+    #stage {
+      position: absolute;
+      left: 0; top: 0;
+      width: 1040px;
+      transform-origin: 0 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 22px;
+      padding: 24px 0;
+    }
+
+    #console {
+      position: relative;
+      width: 1000px;
+      height: 560px;
+      border-radius: 34px;
+      background: linear-gradient(180deg, #d9d6cf 0%, #c9c5bd 55%, #b9b5ad 100%);
+      border: 7px solid #34322f;
+      box-sizing: border-box;
+      box-shadow: 0 22px 50px rgba(0,0,0,.65), inset 0 3px 0 rgba(255,255,255,.6), inset 0 -6px 12px rgba(0,0,0,.18);
+    }
+    .grille {
+      position: absolute;
+      top: 34px;
+      width: 230px; height: 170px;
+      border-radius: 6px;
+      background:
+        repeating-linear-gradient(180deg, #8e8b84 0 4px, #e3e0d9 4px 6px, #b4b0a8 6px 10px);
+      box-shadow: inset 0 2px 6px rgba(0,0,0,.45), 0 1px 0 rgba(255,255,255,.7);
+      border: 3px solid #bdb9b1;
+    }
+    .grille.left  { left: 34px; }
+    .grille.right { right: 34px; }
+
+    .badge {
+      position: absolute;
+      top: 290px;
+      width: 30px; height: 30px;
+      background: #e9e7e2;
+      border: 2px solid #8d8a84;
+      border-radius: 3px;
+      font-size: 16px;
+      line-height: 28px;
+      text-align: center;
+      color: #333;
+      transform: rotate(-40deg);
+    }
+    .badge.left  { left: 175px; }
+    .badge.right { right: 175px; transform: rotate(40deg); }
+
+    /* Slide levers (show where the paddles are) */
+    .lever {
+      position: absolute;
+      top: 410px;
+      width: 290px; height: 46px;
+      border-radius: 6px;
+      background: linear-gradient(180deg, #f2f2f0, #bdbdbb);
+      box-shadow: 0 2px 4px rgba(0,0,0,.45), inset 0 1px 0 #fff;
+    }
+    .lever.left  { left: -6px;  transform: rotate(-38deg); }
+    .lever.right { right: -6px; transform: rotate(38deg); }
+    .lever::before {                /* the slot */
+      content: "";
+      position: absolute;
+      left: 20px; right: 20px; top: 19px;
+      height: 8px;
+      border-radius: 4px;
+      background: #2a2a2a;
+      box-shadow: inset 0 2px 3px #000;
+    }
+    .lever .knob {
+      position: absolute;
+      top: -6px;
+      left: 0;
+      width: 58px; height: 58px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #6a6a6a 0%, #222 45%, #050505 100%);
+      box-shadow: 0 6px 10px rgba(0,0,0,.55);
+      transition: left .3s ease;
+    }
+
+    /* Raised center section holding the black control panel */
+    .bezel {
+      position: absolute;
+      left: 290px; top: -12px;
+      width: 420px; height: 548px;
+      border-radius: 14px;
+      background: linear-gradient(180deg, #e6e4df, #cfccc6);
+      box-shadow: 0 4px 10px rgba(0,0,0,.35), inset 0 2px 0 #fff;
+    }
+    .panel {
+      position: absolute;
+      left: 16px; top: 16px; right: 16px; bottom: 16px;
+      border-radius: 6px;
+      background: linear-gradient(180deg, #1d1d1d, #0f0f0f);
+      box-shadow: inset 0 0 0 2px #2b2b2b, inset 0 3px 8px #000;
+      color: #e8e8e8;
+      padding: 10px 14px;
+      box-sizing: border-box;
+    }
+    .label { font-size: 10px; height: 12px; line-height: 12px; color: #d0d0d0; }
+
+    .controls-row { display: flex; justify-content: space-between; }
+    .ctl {
+      width: 46px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .ctl .spot { height: 50px; display: flex; align-items: center; justify-content: center; position: relative; }
+
+    .chrome {
+      width: 30px; height: 30px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 35% 30%, #ffffff 0%, #dcdcdc 28%, #8d8d8d 68%, #4a4a4a 100%);
+      box-shadow: 0 3px 5px rgba(0,0,0,.8);
+    }
+    .toggle { cursor: pointer; }
+    .toggle .slot {
+      position: absolute;
+      left: 50%; top: 50%;
+      width: 10px; height: 36px;
+      margin: -18px 0 0 -5px;
+      border-radius: 5px;
+      background: #000;
+      box-shadow: inset 0 0 0 1px #333;
+    }
+    .toggle .chrome { position: relative; transition: transform .08s; transform: translateY(-9px); }
+    .toggle.down .chrome { transform: translateY(9px); }
+    .push { cursor: pointer; }
+    .push .chrome { transition: transform .05s; }
+    .push:active .chrome { transform: scale(.88); box-shadow: 0 1px 2px rgba(0,0,0,.8); }
+
+    .names-row { display: flex; justify-content: space-between; font-size: 13px; margin-top: 2px; }
+    .names-row span { width: 46px; text-align: center; }
+    .names-row .serve-name {
+      width: 98px;
+      border: 1px solid #cfcfcf;
+      border-top: none;
+      height: 6px;
+      position: relative;
+      margin-top: 4px;
+    }
+    .names-row .serve-name i {
+      position: absolute;
+      left: 50%; top: -4px;
+      transform: translateX(-50%);
+      font-style: normal;
+      background: #141414;
+      padding: 0 4px;
+    }
+
+    .plate {
+      margin: 14px 2px 12px;
+      height: 62px;
+      border-radius: 3px;
+      background: linear-gradient(180deg, #fbfbf9, #e4e2dc);
+      color: #222;
+      text-align: center;
+      box-shadow: inset 0 0 0 1px #9a9890;
+    }
+    .plate .model { font-size: 26px; padding-top: 6px; letter-spacing: .5px; }
+    .plate .by { font-size: 13px; color: #2a7bd5; margin-left: 110px; margin-top: -2px; }
+    .plate .by b { font-size: 22px; font-weight: normal; }
+
+    .lower { display: flex; justify-content: space-between; align-items: flex-start; }
+    .group { display: flex; flex-direction: column; align-items: center; }
+    .group h3 {
+      margin: 0 0 8px;
+      font-size: 12px;
+      font-weight: normal;
+      text-align: center;
+      line-height: 13px;
+      height: 26px;
+    }
+    .cols { display: flex; gap: 10px; }
+
+    .rail {
+      position: relative;
+      width: 12px;
+      height: 268px;
+      border-radius: 6px;
+      background: #000;
+      box-shadow: inset 0 0 0 1px #333;
+    }
+    .rail .chrome {
+      position: absolute;
+      left: 50%;
+      width: 24px; height: 24px;
+      margin-left: -12px;
+      transition: top .25s ease;
+    }
+    .rail.selector { cursor: pointer; height: 250px; margin-top: 6px; }
+
+    .strip {
+      width: 30px;
+      height: 268px;
+      border-radius: 2px;
+      display: flex;
+      flex-direction: column;
+      font-size: 10px;
+      text-align: center;
+    }
+    .strip span { flex: 1; display: flex; align-items: center; justify-content: center; }
+    .strip span.win { background: #111; color: #e8e8e8; font-size: 9px; flex: 1.2; }
+    .strip.blue   { background: #1f88d8; color: #fff; }
+    .strip.yellow { background: #e9b92c; color: #7a5a00; }
+
+    .tiles { display: flex; flex-direction: column; gap: 14px; margin-top: 6px; }
+    .tile {
+      width: 92px; height: 50px;
+      box-sizing: border-box;
+      background: #2a2a2a;
+      border: 1px solid #3c3c3c;
+      font-size: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      cursor: pointer;
+      position: relative;
+      line-height: 13px;
+    }
+    .tile:hover { border-color: #777; }
+    .tile.squash::after {
+      content: "";
+      position: absolute;
+      left: -1px; right: -1px; bottom: -9px;
+      height: 9px;
+      background: #d8322a;
+    }
+    .tile.practice { background: #d8322a; border-color: #e04a40; }
+
+    /* Start / Resume bar under the console */
+    #consoleBar {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      color: #d8d2c6;
+    }
+    #hint { font-size: 20px; min-height: 24px; text-align: center; }
+    #consoleBar .buttons { display: flex; gap: 18px; }
+
+    button.big {
+      font: bold 22px Helvetica, Arial, sans-serif;
+      letter-spacing: 2px;
+      padding: 14px 34px;
+      border-radius: 8px;
+      cursor: pointer;
+      border: 2px solid #8a847a;
+      background: #26231f;
+      color: #eee;
+      box-shadow: 0 6px 14px rgba(0,0,0,.5);
+    }
+    button.big:hover { background: #3a362f; }
+    button.big.primary { background: #d8322a; border-color: #f0675e; }
+    button.big.primary:hover { background: #e8463d; }
+    button.big:disabled { opacity: .35; cursor: default; background: #26231f; border-color: #8a847a; }
+    button.big[hidden] { display: none; }
+
+    /* ---------- Game view: the TV fills the window ---------- */
+    #gameView {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      background: #0d0c0b;
+    }
+    #tv {
+      padding: 16px;
+      border-radius: 26px;
+      background: linear-gradient(180deg, #2c2c2c, #161616);
+      box-shadow: 0 18px 40px rgba(0,0,0,.6), inset 0 2px 0 #444, inset 0 -3px 0 #0a0a0a;
+    }
+    .screen {
+      position: relative;
+      /* As big as the window allows, keeping the 4:3 picture */
+      width: min(calc(100vw - 48px), calc((100vh - 96px) * 4 / 3));
+      aspect-ratio: 4 / 3;
+      border-radius: 3.5% / 4.5%;
+      overflow: hidden;
+      background: #050505;
+      box-shadow: 0 0 0 5px #0c0c0c, inset 0 0 40px #000;
+    }
+    .screen canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      outline: none;
+      transform-origin: 50% 50%;
+    }
+    .screen::before {               /* scanlines */
+      content: "";
+      position: absolute; inset: 0;
+      background: repeating-linear-gradient(0deg, rgba(0,0,0,.22) 0 1px, transparent 1px 3px);
+      pointer-events: none;
+      z-index: 2;
+    }
+    .screen::after {                /* curved-glass shading */
+      content: "";
+      position: absolute; inset: 0;
+      background:
+        radial-gradient(ellipse at 30% 20%, rgba(255,255,255,.07), transparent 45%),
+        radial-gradient(ellipse at 50% 50%, transparent 60%, rgba(0,0,0,.55) 100%);
+      pointer-events: none;
+      z-index: 3;
+    }
+    .screen.on canvas { animation: crt-on .3s ease-out; }
+    @keyframes crt-on {
+      0%   { transform: scale(1, .006); filter: brightness(3); }
+      100% { transform: scale(1, 1); filter: brightness(1); }
+    }
+
+    #gameBar {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      color: #8f897f;
+      font-size: 14px;
+    }
+    #gameBar button {
+      background: #26231f;
+      color: #eee;
+      border: 1px solid #8a847a;
+      border-radius: 4px;
+      font: bold 14px Helvetica, Arial, sans-serif;
+      padding: 6px 16px;
+      cursor: pointer;
+    }
+    #gameBar button:hover { background: #3a362f; }
+    #gameBar button:disabled { opacity: .35; cursor: default; }
+  </style>
+</head>
+<body class="view-console">
+
+  <!-- ================= Console view (settings) ================= -->
+  <div id="fit">
+    <div id="stage">
+      <div id="console">
+        <div class="grille left"></div>
+        <div class="grille right"></div>
+        <div class="badge left">⇧</div>
+        <div class="badge right">⇧</div>
+        <div class="lever left"  id="leverLeft"><div class="knob"></div></div>
+        <div class="lever right" id="leverRight"><div class="knob"></div></div>
+
+        <div class="bezel">
+          <div class="panel">
+            <div class="controls-row">
+              <div class="ctl"><div class="label"></div>
+                <div class="spot push" id="resetBtn" title="Reset: start a new game"><div class="chrome"></div></div>
+                <div class="label"></div></div>
+              <div class="ctl"><div class="label">Pro</div>
+                <div class="spot toggle down" data-switch="size" title="Size: Pro = small paddles, Am = large paddles"><div class="slot"></div><div class="chrome"></div></div>
+                <div class="label">Am</div></div>
+              <div class="ctl"><div class="label">Pro</div>
+                <div class="spot toggle down" data-switch="speed" title="Speed: Pro = fast puck, Am = slow puck"><div class="slot"></div><div class="chrome"></div></div>
+                <div class="label">Am</div></div>
+              <div class="ctl"><div class="label">Pro</div>
+                <div class="spot toggle down" data-switch="angle" title="Angle: Pro = sharper bounces, Am = gentler bounces"><div class="slot"></div><div class="chrome"></div></div>
+                <div class="label">Am</div></div>
+              <div class="ctl"><div class="label">On</div>
+                <div class="spot toggle" data-switch="power" title="Power"><div class="slot"></div><div class="chrome"></div></div>
+                <div class="label">Off</div></div>
+              <div class="ctl"><div class="label">Auto</div>
+                <div class="spot toggle" data-switch="serve" title="Serve: Auto serves by itself, Manual waits for you to serve (Space)"><div class="slot"></div><div class="chrome"></div></div>
+                <div class="label">Manual</div></div>
+              <div class="ctl"><div class="label"></div>
+                <div class="spot push" id="serveBtn" title="Serve: in a game, press Space or click the screen"><div class="chrome"></div></div>
+                <div class="label"></div></div>
+            </div>
+            <div class="names-row">
+              <span>Reset</span><span>Size</span><span>Speed</span><span>Angle</span><span>Power</span>
+              <div class="serve-name"><i>Serve</i></div>
+            </div>
+
+            <div class="plate">
+              <div class="model">Tournament 1000</div>
+              <div class="by">by <b>Unisonic</b></div>
+            </div>
+
+            <div class="lower">
+              <div class="group">
+                <h3>Left Team<br>Scorer</h3>
+                <div class="cols">
+                  <div class="rail"><div class="chrome" id="leftScoreKnob"></div></div>
+                  <div class="strip blue" id="leftStrip"></div>
+                </div>
+              </div>
+
+              <div class="group">
+                <h3>Game Selector</h3>
+                <div class="cols">
+                  <div class="tiles">
+                    <div class="tile" data-game="tennis">Tennis<br>Table Tennis</div>
+                    <div class="tile" data-game="hockey">Hockey<br>Soccer</div>
+                    <div class="tile squash" data-game="squash">Squash</div>
+                    <div class="tile practice" data-game="practice">Practice</div>
+                  </div>
+                  <div class="rail selector" id="selectorRail"><div class="chrome" id="selectorKnob"></div></div>
+                </div>
+              </div>
+
+              <div class="group">
+                <h3>Right Team<br>Scorer</h3>
+                <div class="cols">
+                  <div class="strip yellow" id="rightStrip"></div>
+                  <div class="rail"><div class="chrome" id="rightScoreKnob"></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="consoleBar">
+        <div id="hint"></div>
+        <div class="buttons">
+          <button class="big" id="resumeBtn" hidden>RESUME (Esc)</button>
+          <button class="big primary" id="startBtn">START (Enter)</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= Game view (full-window TV) ================= -->
+  <div id="gameView">
+    <div id="tv">
+      <div class="screen" id="screen">
+        <canvas id="gameCanvas" width="1200" height="900" tabindex="0"></canvas>
+      </div>
+    </div>
+    <div id="gameBar">
+      <span>W/S left · ↑/↓ right · Space or click to serve · R restart</span>
+      <button id="pauseBtn">PAUSE (P)</button>
+      <button id="menuBtn">MENU (M)</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const W = canvas.width, H = canvas.height;
+    const $ = (id) => document.getElementById(id);
+    const pauseBtn = $("pauseBtn");
+
+    // ---- Tuning ---------------------------------------------------------
+    const TICK_RATE = 60;                       // simulation steps per second
+    const TICK_MS = 1000 / TICK_RATE;
+    const SERVE_DELAY_TICKS = 2 * TICK_RATE;    // pause after a goal
+    const START_DELAY_TICKS = 1 * TICK_RATE;    // pause before the first serve
+    const RESUME_HOLD_TICKS = 1 * TICK_RATE;    // "GET READY" pause when coming back from the menu
+    const WIN_SCORE = 15;                       // first to 15, like the scorer strips
+
+    const PADDLE_WIDTH = 16, PUCK_SIZE = 14;
+    const PADDLE_HEIGHT = { am: 100, pro: 60 };  // Size switch
+    const PUCK_SPEED = { am: 8, pro: 12 };      // Speed switch
+    const KEY_PADDLE_SPEED = 12;                // pixels per tick
+
+    // Paddle x positions: each player has a goalie and a forward
+    const leftGoalieX = 20, leftForwardX = 750;
+    const rightGoalieX = 1170, rightForwardX = 450;
+
+    const WALL = 10;                            // thickness of the rink border
+    const goalTop = H / 2 - 157.5;
+    const goalBottom = H / 2 + 157.5;
+
+    const GAMES = ['tennis', 'hockey', 'squash', 'practice'];
+    const GAME_NAMES = { tennis: "Tennis/Table Tennis", hockey: "Hockey/Soccer", squash: "Squash", practice: "Practice" };
+
+    // ---- Console switches -------------------------------------------------
+    const settings = { size: 'am', speed: 'am', angle: 'am', power: 'on', serve: 'auto', game: 'hockey' };
+
+    // ---- State ----------------------------------------------------------
+    let view = 'console';           // console | game
+    let paddleHeight = PADDLE_HEIGHT.am;
+    let leftPaddleY = (H - paddleHeight) / 2, rightPaddleY = leftPaddleY;
+    let puckX = 0, puckY = 0, puckSpeedX = 0, puckSpeedY = 0;
+    let prev = {};                  // positions at the previous tick, for smooth drawing
+    let leftScore = 0, rightScore = 0;
+    // off | idle (no game yet) | playing | serving | paused | gameover
+    let gameState = 'idle';
+    let pausedFrom = null;          // state to return to when unpausing
+    let serveTicks = 0, serveFromRight = false;
+    let holdTicks = 0;              // freeze after resuming from the menu
+
+    const heldKeys = new Set();
+
+    // ---- Sound ----------------------------------------------------------
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playBeep(frequency = 440, duration = 100) {
+      if (audioCtx.state !== 'running') return;
+      const oscillator = audioCtx.createOscillator();
+      const gainNode = audioCtx.createGain();
+      oscillator.type = 'square';
+      oscillator.frequency.setValueAtTime(frequency, audioCtx.currentTime);
+      gainNode.gain.setValueAtTime(0.2, audioCtx.currentTime);
+      oscillator.connect(gainNode);
+      gainNode.connect(audioCtx.destination);
+      oscillator.start();
+      oscillator.stop(audioCtx.currentTime + duration / 1000);
+    }
+    // A quiet mechanical click for switches
+    function playClick() {
+      if (audioCtx.state !== 'running') return;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(2000, audioCtx.currentTime);
+      gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.03);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.03);
+    }
+    // Browsers start audio suspended until the user interacts with the page.
+    function unlockAudio() {
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    }
+
+    // ---- Views: console (settings) <-> game (full-window TV) ----------------
+    function showView(v) {
+      view = v;
+      document.body.className = 'view-' + v;
+      heldKeys.clear();
+      if (v === 'game') {
+        // Replay the "TV switching on" effect
+        const screen = $("screen");
+        screen.classList.remove('on');
+        void screen.offsetWidth;
+        screen.classList.add('on');
+        canvas.focus();
+      } else {
+        fitStage();
+      }
+      updateConsole();
+    }
+
+    function canResume() {
+      return gameState === 'paused' && settings.power === 'on' && settings.game === 'hockey';
+    }
+
+    // START: begin a new game and switch to the TV.
+    function startGame() {
+      if (settings.game !== 'hockey') return;
+      if (settings.power === 'off') setSwitch('power', 'on');
+      newGame();
+      showView('game');
+    }
+
+    // RESUME: go back to the paused game, with any new switch settings.
+    function resumeGame() {
+      if (!canResume()) return;
+      gameState = pausedFrom;
+      pausedFrom = null;
+      holdTicks = RESUME_HOLD_TICKS;
+      savePrev();
+      showView('game');
+    }
+
+    // MENU: pause the game and show the console.
+    function openMenu() {
+      if (gameState === 'playing' || gameState === 'serving') {
+        pausedFrom = gameState;
+        gameState = 'paused';
+      }
+      showView('console');
+    }
+
+    // ---- Game flow ------------------------------------------------------
+    function savePrev() {
+      prev = { leftPaddleY, rightPaddleY, puckX, puckY };
+    }
+
+    function newGame() {
+      leftScore = 0;
+      rightScore = 0;
+      leftPaddleY = rightPaddleY = (H - paddleHeight) / 2;
+      puckSpeedX = puckSpeedY = 0;
+      pausedFrom = null;
+      holdTicks = 0;
+      gameState = 'serving';
+      serveTicks = START_DELAY_TICKS;
+      serveFromRight = Math.random() < 0.5;
+      savePrev();
+      updateConsole();
+    }
+
+    // End any game in progress (Power off, new game picked, Reset).
+    function endGame() {
+      pausedFrom = null;
+      gameState = settings.power === 'on' ? 'idle' : 'off';
+      leftScore = rightScore = 0;
+    }
+
+    function servePuck(fromRight) {
+      const speed = PUCK_SPEED[settings.speed];
+      puckX = fromRight ? W - 40 : 30 + Math.random() * 20;
+      puckY = goalTop + 20 + Math.random() * (goalBottom - goalTop - 40);
+      puckSpeedX = (fromRight ? -1 : 1) * speed;
+      puckSpeedY = (Math.random() - 0.5) * speed * 0.7;
+      prev.puckX = puckX; prev.puckY = puckY;   // don't smear the puck across the rink
+      gameState = 'playing';
+      updateConsole();
+    }
+
+    function goalScored(byLeft) {
+      if (byLeft) leftScore++; else rightScore++;
+      playBeep(900);
+      puckSpeedX = puckSpeedY = 0;
+      gameState = 'serving';
+      serveTicks = SERVE_DELAY_TICKS;
+      serveFromRight = !byLeft;                 // the player who was scored on serves
+      updateConsole();
+    }
+
+    function winner() {
+      if (leftScore >= WIN_SCORE) return 'LEFT';
+      if (rightScore >= WIN_SCORE) return 'RIGHT';
+      return null;
+    }
+
+    function waitingForServe() {
+      return gameState === 'serving' && settings.serve === 'manual' && serveTicks <= 0 && holdTicks <= 0;
+    }
+
+    // Serve (Space or clicking the screen): only when Serve is on Manual and the puck is waiting.
+    function pressServe() {
+      if (waitingForServe()) servePuck(serveFromRight);
+    }
+
+    function togglePause() {
+      if (gameState === 'playing' || gameState === 'serving') {
+        pausedFrom = gameState;
+        gameState = 'paused';
+      } else if (gameState === 'paused') {
+        gameState = pausedFrom;
+        pausedFrom = null;
+        savePrev();
+      }
+      updateConsole();
+    }
+
+    // ---- Switch changes --------------------------------------------------
+    function setSwitch(name, value) {
+      if (settings[name] === value) return;
+      settings[name] = value;
+
+      if (name === 'power') {
+        endGame();
+      } else if (name === 'size') {
+        // Keep each paddle centred on the same spot when its size changes
+        const newHeight = PADDLE_HEIGHT[value];
+        const shift = (paddleHeight - newHeight) / 2;
+        paddleHeight = newHeight;
+        leftPaddleY = clampPaddle(leftPaddleY + shift);
+        rightPaddleY = clampPaddle(rightPaddleY + shift);
+        savePrev();
+      } else if (name === 'speed') {
+        // Keep the puck's direction, change only how fast it goes
+        const oldSpeed = Math.abs(puckSpeedX);
+        if (oldSpeed > 0) {
+          const ratio = PUCK_SPEED[value] / oldSpeed;
+          puckSpeedX *= ratio;
+          puckSpeedY *= ratio;
+        }
+      } else if (name === 'game') {
+        endGame();
+      }
+      updateConsole();
+    }
+
+    // ---- Simulation (runs at a fixed 60 steps per second) ----------------
+    function clampPaddle(y) {
+      return Math.max(0, Math.min(H - paddleHeight, y));
+    }
+
+    function movePaddle(y, up, down) {
+      const dir = (heldKeys.has(down) ? 1 : 0) - (heldKeys.has(up) ? 1 : 0);
+      return clampPaddle(y + dir * KEY_PADDLE_SPEED);
+    }
+
+    function hits(paddleX, paddleY) {
+      return puckX <= paddleX + PADDLE_WIDTH &&
+             puckX + PUCK_SIZE >= paddleX &&
+             puckY + PUCK_SIZE >= paddleY &&
+             puckY <= paddleY + paddleHeight;
+    }
+
+    // Angle switch: Am gives 2 bounce angles, Pro gives 4 (two of them steep).
+    function deflect(paddleY) {
+      const hitPos = (puckY + PUCK_SIZE / 2 - (paddleY + paddleHeight / 2)) / (paddleHeight / 2);
+      const dir = hitPos < 0 ? -1 : 1;
+      const speed = Math.abs(puckSpeedX);
+      let slope;
+      if (settings.angle === 'am') slope = 0.45;
+      else slope = Math.abs(hitPos) > 0.5 ? 1.0 : 0.3;
+      puckSpeedY = dir * slope * speed;
+    }
+
+    function update() {
+      savePrev();
+      leftPaddleY = movePaddle(leftPaddleY, 'w', 's');
+      rightPaddleY = movePaddle(rightPaddleY, 'arrowup', 'arrowdown');
+
+      // Coming back from the menu: let players get their hands on the keys first
+      if (holdTicks > 0) { holdTicks--; return; }
+
+      if (gameState === 'serving') {
+        if (serveTicks > 0) serveTicks--;
+        if (serveTicks === 0) {
+          if (winner()) {
+            gameState = 'gameover';
+            playBeep(1200, 400);
+            updateConsole();
+            return;
+          }
+          if (settings.serve === 'auto') servePuck(serveFromRight);
+        }
+        return;
+      }
+
+      puckX += puckSpeedX;
+      puckY += puckSpeedY;
+
+      // Forwards: deflect the puck toward the opponent's goal
+      if (hits(leftForwardX, leftPaddleY)) {
+        if (puckSpeedX < 0) puckSpeedX = -puckSpeedX;
+        deflect(leftPaddleY);
+        playBeep(600);
+      }
+      if (hits(rightForwardX, rightPaddleY)) {
+        if (puckSpeedX > 0) puckSpeedX = -puckSpeedX;
+        deflect(rightPaddleY);
+        playBeep(600);
+      }
+
+      // Goalies: send the puck straight back
+      if (hits(leftGoalieX, leftPaddleY) && puckSpeedX < 0) {
+        puckSpeedX = -puckSpeedX;
+        playBeep(600);
+      }
+      if (hits(rightGoalieX, rightPaddleY) && puckSpeedX > 0) {
+        puckSpeedX = -puckSpeedX;
+        playBeep(600);
+      }
+
+      const inGoalMouth = puckY >= goalTop && puckY + PUCK_SIZE <= goalBottom;
+
+      // Goals
+      if (puckX <= WALL && inGoalMouth) { goalScored(false); return; }
+      if (puckX + PUCK_SIZE >= W - WALL && inGoalMouth) { goalScored(true); return; }
+
+      // End boards: push the puck back inside so it can't get stuck in the wall
+      if (puckX <= WALL) {
+        puckX = WALL;
+        puckSpeedX = Math.abs(puckSpeedX);
+        playBeep(300);
+      } else if (puckX + PUCK_SIZE >= W - WALL) {
+        puckX = W - WALL - PUCK_SIZE;
+        puckSpeedX = -Math.abs(puckSpeedX);
+        playBeep(300);
+      }
+
+      // Top and bottom boards
+      if (puckY <= WALL) {
+        puckY = WALL;
+        puckSpeedY = Math.abs(puckSpeedY);
+        playBeep(500);
+      } else if (puckY + PUCK_SIZE >= H - WALL) {
+        puckY = H - WALL - PUCK_SIZE;
+        puckSpeedY = -Math.abs(puckSpeedY);
+        playBeep(500);
+      }
+    }
+
+    // ---- Drawing the TV picture ---------------------------------------------
+    function drawRect(x, y, w, h) {
+      ctx.fillRect(Math.round(x), Math.round(y), w, h);
+    }
+
+    function drawScore() {
+      ctx.font = "100px Arial";
+      ctx.textAlign = "left";
+      ctx.fillText(leftScore, W / 4, 100);
+      ctx.textAlign = "right";
+      ctx.fillText(rightScore, W * 3 / 4, 100);
+    }
+
+    function drawBorders() {
+      ctx.strokeStyle = "white";
+      ctx.lineWidth = 12;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(10, 0);  ctx.lineTo(W - 10, 0);
+      ctx.moveTo(10, H);  ctx.lineTo(W - 10, H);
+      ctx.moveTo(0, 0);   ctx.lineTo(0, goalTop);
+      ctx.moveTo(0, goalBottom); ctx.lineTo(0, H);
+      ctx.moveTo(W, 0);   ctx.lineTo(W, goalTop);
+      ctx.moveTo(W, goalBottom); ctx.lineTo(W, H);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    function drawCenteredText(lines, size = 60) {
+      ctx.textAlign = "center";
+      lines.forEach((line, i) => {
+        ctx.font = `${i === 0 ? size : size * 0.45}px Arial`;
+        ctx.fillText(line, W / 2, H / 2 + (i === 0 ? 0 : 20 + i * size * 0.6));
+      });
+    }
+
+    function dimScreen() {
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "rgba(0,0,0,0.6)";
+      ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = "white";
+    }
+
+    // alpha: how far we are between the previous tick and the current one (0..1)
+    function draw(alpha) {
+      ctx.shadowBlur = 0;
+      ctx.clearRect(0, 0, W, H);
+
+      // A soft glow like phosphor on an old TV
+      ctx.fillStyle = "white";
+      ctx.shadowColor = "rgba(255,255,255,0.35)";
+      ctx.shadowBlur = 8;
+
+      const lerp = (a, b) => a + (b - a) * alpha;
+      const lY = lerp(prev.leftPaddleY, leftPaddleY);
+      const rY = lerp(prev.rightPaddleY, rightPaddleY);
+
+      drawScore();
+      drawBorders();
+      for (let y = 0; y < H; y += 20) drawRect(W / 2 - 2, y, 4, 10);
+
+      drawRect(leftGoalieX, lY, PADDLE_WIDTH, paddleHeight);
+      drawRect(leftForwardX, lY, PADDLE_WIDTH, paddleHeight);
+      drawRect(rightGoalieX, rY, PADDLE_WIDTH, paddleHeight);
+      drawRect(rightForwardX, rY, PADDLE_WIDTH, paddleHeight);
+
+      const puckInPlay = gameState === 'playing' || (gameState === 'paused' && pausedFrom === 'playing');
+      if (puckInPlay) drawRect(lerp(prev.puckX, puckX), lerp(prev.puckY, puckY), PUCK_SIZE, PUCK_SIZE);
+
+      if (holdTicks > 0) {
+        ctx.font = "60px Arial";
+        ctx.textAlign = "center";
+        ctx.fillText("GET READY", W / 2, H / 2 + 220);
+      } else if (waitingForServe()) {
+        ctx.font = "40px Arial";
+        ctx.textAlign = "center";
+        ctx.fillText(`${serveFromRight ? 'RIGHT' : 'LEFT'}: PRESS SPACE TO SERVE`, W / 2, H - 60);
+      }
+
+      if (gameState === 'gameover') {
+        dimScreen();
+        drawCenteredText([`${winner()} WINS!`, "R = play again   ·   M = menu"], 90);
+      } else if (gameState === 'paused') {
+        dimScreen();
+        drawCenteredText(["PAUSED", "P or Esc = resume   ·   M = menu"], 80);
+      }
+    }
+
+    // ---- Console display: switches, scorer strips, levers -------------------
+    function scoreKnobTop(score, railHeight) {
+      // The strip has 15 numbers plus a taller "win" box (flex 1.2) at the bottom.
+      const row = railHeight / 16.2;
+      if (score <= 0) return -2;
+      if (score >= WIN_SCORE) return 15 * row + 0.6 * row - 12;
+      return (score - 0.5) * row - 12;
+    }
+
+    // Slide levers show where the paddles are. Left lever: upper-right end = top.
+    // Right lever is mirrored: upper-left end = top.
+    const KNOB = 58, LEVER_LEN = 290, LEVER_PAD = 6;
+    function drawLevers() {
+      const travel = LEVER_LEN - KNOB - 2 * LEVER_PAD;
+      const upL = 1 - leftPaddleY / (H - paddleHeight);
+      const upR = 1 - rightPaddleY / (H - paddleHeight);
+      $("leverLeft").firstElementChild.style.left = (LEVER_PAD + upL * travel) + "px";
+      $("leverRight").firstElementChild.style.left = (LEVER_PAD + (1 - upR) * travel) + "px";
+    }
+
+    function updateConsole() {
+      document.querySelectorAll('.toggle').forEach((t) => {
+        const name = t.dataset.switch;
+        const upValue = { size: 'pro', speed: 'pro', angle: 'pro', power: 'on', serve: 'auto' }[name];
+        t.classList.toggle('down', settings[name] !== upValue);
+      });
+
+      // The real scorer strips were moved by hand; here they follow the score.
+      $("leftScoreKnob").style.top = scoreKnobTop(leftScore, 268) + "px";
+      $("rightScoreKnob").style.top = scoreKnobTop(rightScore, 268) + "px";
+      $("selectorKnob").style.top = (25 + GAMES.indexOf(settings.game) * 64 - 12) + "px";
+      drawLevers();
+
+      // Start / Resume buttons and the hint above them
+      const playable = settings.game === 'hockey';
+      $("startBtn").disabled = !playable;
+      $("startBtn").textContent = canResume() ? 'NEW GAME (Enter)' : 'START (Enter)';
+      $("resumeBtn").hidden = !canResume();
+      let hint;
+      if (!playable) hint = `${GAME_NAMES[settings.game]} is coming soon. Choose Hockey/Soccer to play.`;
+      else if (settings.power === 'off') hint = 'Power is off. START will turn it on.';
+      else if (canResume()) hint = `Game paused at ${leftScore}–${rightScore}. Change switches, then RESUME, or start a NEW GAME.`;
+      else if (gameState === 'gameover') hint = `Last game: ${winner()} won ${leftScore}–${rightScore}. Set the switches, then press START.`;
+      else hint = 'Set the switches, choose a game, then press START.';
+      $("hint").textContent = hint;
+
+      const canPause = ['playing', 'serving', 'paused'].includes(gameState);
+      pauseBtn.disabled = !canPause;
+      pauseBtn.textContent = gameState === 'paused' ? 'RESUME (P)' : 'PAUSE (P)';
+    }
+
+    function buildStrips() {
+      for (const id of ["leftStrip", "rightStrip"]) {
+        const strip = $(id);
+        for (let n = 1; n <= 15; n++) {
+          const s = document.createElement('span');
+          s.textContent = n;
+          strip.appendChild(s);
+        }
+        const win = document.createElement('span');
+        win.className = 'win';
+        win.textContent = 'win';
+        strip.appendChild(win);
+      }
+    }
+
+    // ---- Console controls -------------------------------------------------
+    const SWITCH_VALUES = { size: ['pro', 'am'], speed: ['pro', 'am'], angle: ['pro', 'am'],
+                            power: ['on', 'off'], serve: ['auto', 'manual'] };
+    document.querySelectorAll('.toggle').forEach((t) => {
+      t.addEventListener('click', () => {
+        unlockAudio();
+        const [a, b] = SWITCH_VALUES[t.dataset.switch];
+        setSwitch(t.dataset.switch, settings[t.dataset.switch] === a ? b : a);
+        playClick();
+      });
+    });
+
+    document.querySelectorAll('.tile').forEach((tile) => {
+      tile.addEventListener('click', () => { unlockAudio(); setSwitch('game', tile.dataset.game); playClick(); });
+    });
+    $("selectorRail").addEventListener('click', (e) => {
+      unlockAudio();
+      const rect = e.currentTarget.getBoundingClientRect();
+      const i = Math.max(0, Math.min(3, Math.floor((e.clientY - rect.top) / rect.height * 4)));
+      setSwitch('game', GAMES[i]);
+      playClick();
+    });
+
+    // Reset on the console starts a fresh game, like START.
+    $("resetBtn").addEventListener('click', () => { unlockAudio(); playClick(); startGame(); });
+    $("serveBtn").addEventListener('click', () => { unlockAudio(); playClick(); });
+
+    // Buttons lose focus after a click so Space/Enter don't "press" them again.
+    function onButton(id, fn) {
+      $(id).addEventListener('click', (e) => { unlockAudio(); e.currentTarget.blur(); fn(); });
+    }
+    onButton("startBtn", startGame);
+    onButton("resumeBtn", resumeGame);
+    onButton("pauseBtn", togglePause);
+    onButton("menuBtn", openMenu);
+    canvas.addEventListener("click", () => { unlockAudio(); pressServe(); });
+
+    // ---- Keyboard ---------------------------------------------------------
+    const GAME_KEYS = new Set(['arrowup', 'arrowdown', ' ', 'escape', 'enter']);
+
+    document.addEventListener("keydown", (e) => {
+      unlockAudio();
+      const key = e.key.toLowerCase();             // works with Caps Lock / Shift
+      if (GAME_KEYS.has(key)) e.preventDefault();  // stop arrows/space from scrolling the page
+      heldKeys.add(key);
+      if (e.repeat) return;
+
+      if (view === 'console') {
+        if (key === 'enter' || key === 'g') startGame();
+        else if (key === 'escape' || key === 'm') resumeGame();
+      } else {
+        if (key === 'p' || key === 'escape') togglePause();
+        else if (key === 'm') openMenu();
+        else if (key === ' ') pressServe();
+        else if (key === 'r') newGame();
+      }
+    });
+
+    document.addEventListener("keyup", (e) => {
+      heldKeys.delete(e.key.toLowerCase());
+    });
+
+    // Releasing keys while the window is unfocused never fires keyup,
+    // so clear them and pause if a game is running.
+    window.addEventListener("blur", () => {
+      heldKeys.clear();
+      if (view === 'game' && (gameState === 'playing' || gameState === 'serving')) togglePause();
+    });
+
+    // ---- Fit the console to the window --------------------------------------
+    function fitStage() {
+      const stage = $("stage");
+      stage.style.transform = 'none';
+      const w = stage.offsetWidth, h = stage.offsetHeight;
+      const scale = Math.min(window.innerWidth / w, window.innerHeight / h);
+      stage.style.transform = `scale(${scale})`;
+      const fit = $("fit");
+      fit.style.left = (window.innerWidth - w * scale) / 2 + "px";
+      fit.style.top = (window.innerHeight - h * scale) / 2 + "px";
+    }
+    window.addEventListener('resize', () => { if (view === 'console') fitStage(); });
+
+    // ---- Main loop: fixed-step simulation, drawn on every display frame ----
+    let lastTime = performance.now();
+    let accumulator = 0;
+
+    function frame(now) {
+      // Clamp long gaps (tab switch, debugger) so the game doesn't fast-forward
+      accumulator += Math.min(now - lastTime, 250);
+      lastTime = now;
+
+      const running = () => view === 'game' && (gameState === 'playing' || gameState === 'serving');
+      if (running()) {
+        while (accumulator >= TICK_MS && running()) {
+          update();
+          accumulator -= TICK_MS;
+        }
+      }
+      if (!running()) accumulator = 0;
+      if (view === 'game') draw(running() ? accumulator / TICK_MS : 1);
+      requestAnimationFrame(frame);
+    }
+
+    buildStrips();
+    showView('console');
+    savePrev();
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
